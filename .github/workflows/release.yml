@@ -24,6 +24,8 @@ jobs:
     needs: release-please
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
+    env:
+      MISE_ENABLE_TOOLS: go
     strategy:
       matrix:
         goos: [linux, darwin]
@@ -33,10 +35,10 @@ jobs:
         with:
           fetch-depth: 0 # Need git history for commit info
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
+      - name: Set up Go (version from mise.toml)
+        uses: jdx/mise-action@v5
         with:
-          go-version: '1.24'
+          cache: false # never build release binaries from a restored cache
 
       - name: Build Binary
         env:

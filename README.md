@@ -302,7 +302,8 @@ mise run check               # lint, tests and all release builds
 mise run build               # release-style build with version info
 ```
 
-Without mise, `go build ./...` and `go test ./...` work with Go 1.24 or newer.
+CI and release builds use the same versions. `go.mod` allows Go 1.24 or newer,
+but only the version in `mise.toml` is tested.
 
 ## License
 

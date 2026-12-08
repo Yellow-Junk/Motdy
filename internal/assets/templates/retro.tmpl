@@ -1,0 +1,41 @@
+{{/* retro — 80s CRT boot screen. Palette: phosphor green + amber accents. */}}
+{{ dim "    ┌────────────────────────────────────────────────────────────┐" }}
+{{ dim "    │" }} {{ green "▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightYellow (printf "%-56s" "   **** MOTDY PERSONAL COMPUTER TERMINAL ****") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" (printf "   %s RAM SYSTEM     READY." .MemoryTotal)) }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "   LOAD \"MOTD\",8,1") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "   SEARCHING FOR MOTD") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "   LOADING") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "   READY.") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (bold (printf "%-56s" "   _")) }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▓" }}{{ brightGreen (printf "%-56s" "") }}{{ green "▓" }} {{ dim "│" }}
+{{ dim "    │" }} {{ green "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀" }} {{ dim "│" }}
+{{ dim "    └────────────────────────────────────────────────────────────┘" }}
+{{ dim "                        |__________________|" }}
+{{ dim "                       /____________________\\" }}
+
+  {{ yellow ">>>" }} {{ bold (printf "SYSIDENT ........ %s" .Hostname) }}
+  {{ yellow ">>>" }} {{ printf "OS .............. %s" .OSRelease }}
+  {{ yellow ">>>" }} {{ printf "KERNEL .......... %s (%s)" .Kernel .Arch }}
+  {{ yellow ">>>" }} {{ printf "BOOT ............ %s ago" .Uptime }}
+  {{ yellow ">>>" }} {{ printf "TIME ............ %s · %s" .Date .Time }}
+
+  {{ green "    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=" }}
+  {{ bold "  MEMORY:" }} {{ .MemoryUsage }}   {{ bold "DISK:" }} {{ .DiskUsage }}
+  {{ bold "  LOAD:" }} {{ .LoadAvg }}   {{ bold "SESSIONS:" }} {{ .LoggedInUsers }}
+  {{ bold "  LAN:" }} {{ abbrev 66 .PrivateIp }}{{ if .PublicIp }}
+  {{ bold "  WAN:" }} {{ .PublicIp }}{{ end }}
+  {{ green "    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=" }}
+{{- if .Containers }}
+  {{ yellow ">>>" }} {{ printf "CONTAINERS ...... %s" .Containers }}
+{{- end }}
+{{- if .UpdatesAvailable }}
+  {{ yellow ">>>" }} {{ printf "UPDATES ......... %s" .UpdatesAvailable }}{{ if .UpdateCommand }} — {{ .UpdateCommand }}{{ end }}
+{{- end }}
+{{- if .DailyTask }}
+  {{ green ">>>" }} {{ bold .DailyTask }}
+{{- end }}
+  {{ dim (printf "\"%s\"" .RandomQuote) }}

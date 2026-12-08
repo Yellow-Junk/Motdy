@@ -1,0 +1,28 @@
+{{/* cyberpunk — neon grid. Palette: hot magenta + electric cyan on dark. */}}
+{{ brightMagenta "  ▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░" }}
+{{ brightMagenta "  ▌" }} {{ brightCyan (printf "%-68s" "    ▄                                              ▄") }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▌" }} {{ brightCyan (printf "%-68s" "    █ ▄    ▄   ▄ ▄   ▄    ▄  ▄    ▄▄    ▄  ▄ ▄   █  ▄  ▄") }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▌" }} {{ brightCyan (printf "%-68s" "    █ █ ▄▄ █▌▟█ █  ▟█ ▟█▄ █▌ █ ▄▄ ██ ▄▄ █▌ █ █▌▟█▌▟█▌▟█▌█") }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▌" }} {{ magenta (printf "%-68s" "    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀") }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▌" }} {{ printf "%-68s" "" }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▌" }} {{ brightWhite (bold (printf "%-68s" (printf " >> MOTDY://%s — ALL SYSTEMS NOMINAL" (upper .Hostname)))) }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▌" }} {{ printf "%-68s" "" }} {{ brightMagenta "▐" }}
+{{ brightMagenta "  ▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░" }}
+  {{ brightCyan "◢" }} {{ dim "sys  ►" }} {{ abbrev 72 (printf "%s · kernel %s · %s" .OSRelease .Kernel .Arch) }}
+  {{ brightCyan "◢" }} {{ dim "time ►" }} {{ .Date }} {{ dim "·" }} {{ .Time }}
+  {{ brightCyan "◢" }} {{ dim "upt  ►" }} {{ .Uptime }}
+  {{ magenta "▓▒░" }} {{ dim "[ LOAD ]" }}  {{ brightWhite .LoadAvg }}
+  {{ magenta "▓▒░" }} {{ dim "[ MEM  ]" }}  {{ brightWhite .MemoryUsage }}
+  {{ magenta "▓▒░" }} {{ dim "[ DISK ]" }}  {{ brightWhite .DiskUsage }}
+  {{ magenta "▓▒░" }} {{ dim "[ NET  ]" }}  {{ brightWhite (abbrev 64 .PrivateIp) }}{{ if .PublicIp }} {{ dim "⇢" }} {{ brightWhite .PublicIp }}{{ end }}
+  {{ magenta "▓▒░" }} {{ dim "[ USER ]" }}  {{ brightWhite .LoggedInUsers }} {{ dim "sessions" }}
+{{- if .Containers }}
+  {{ magenta "▓▒░" }} {{ dim "[ CTNR ]" }}  {{ brightWhite .Containers }} {{ dim "running" }}
+{{- end }}
+{{- if .UpdatesAvailable }}
+  {{ brightMagenta "◢" }} {{ dim "upd  ►" }} {{ brightYellow .UpdatesAvailable }} {{ dim "pending" }}{{ if .UpdateCommand }} {{ dim "⇢" }} {{ brightYellow .UpdateCommand }}{{ end }}
+{{- end }}
+{{- if .DailyTask }}
+  {{ brightYellow "◢" }} {{ dim "job  ►" }} {{ .DailyTask }}
+{{- end }}
+  {{ magenta "▓▒░" }} {{ dim (printf "%q" .RandomQuote) }}

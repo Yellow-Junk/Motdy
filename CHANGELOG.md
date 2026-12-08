@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+* add five built-in templates (`minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable by name via the `template` config option, `-template` flag or `MOTDY_TEMPLATE` env var
+
 ## [0.3.0](https://github.com/Yellow-Junk/Motdy/compare/v0.2.0...v0.3.0) (2026-03-03)
 
 

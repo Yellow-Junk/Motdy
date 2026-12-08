@@ -1,0 +1,26 @@
+{{/* sunset — warm dusk palette: yellow sun, red horizon, magenta water. */}}
+{{ brightYellow "                    \\   |   /" }}
+{{ brightYellow "               `  .-~~~~~~-.  `" }}
+{{ brightYellow "             ~  /            \\  ~" }}
+{{ brightRed "        ──────{ " }}{{ brightWhite .Hostname }}{{ brightRed " }──────────────" }}
+{{ magenta "          ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~" }}
+{{ magenta "        ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~" }}
+
+   {{ brightRed "◤" }} {{ bold (abbrev 74 (printf "%s · kernel %s · %s" .OSRelease .Kernel .Arch)) }}
+   {{ brightRed "◤" }} {{ .Date }} {{ dim "·" }} {{ .Time }} {{ dim "·" }} up {{ .Uptime }}
+
+   {{ yellow "◆" }} {{ dim "load  " }} {{ .LoadAvg }}
+   {{ yellow "◆" }} {{ dim "mem   " }} {{ .MemoryUsage }}
+   {{ yellow "◆" }} {{ dim "disk  " }} {{ .DiskUsage }}
+   {{ yellow "◆" }} {{ dim "net   " }} {{ abbrev 66 .PrivateIp }}{{ if .PublicIp }} {{ dim "→" }} {{ .PublicIp }}{{ end }}
+   {{ yellow "◆" }} {{ dim "users " }} {{ .LoggedInUsers }} {{ dim "logged in" }}
+{{- if .Containers }}
+   {{ yellow "◆" }} {{ dim "boxes " }} {{ .Containers }}
+{{- end }}
+{{- if .UpdatesAvailable }}
+   {{ brightYellow "◆" }} {{ dim "upd   " }} {{ .UpdatesAvailable }}{{ if .UpdateCommand }} {{ dim "→" }} {{ .UpdateCommand }}{{ end }}
+{{- end }}
+{{- if .DailyTask }}
+   {{ brightWhite "◆" }} {{ .DailyTask }}
+{{- end }}
+   {{ dim (italic (printf "%q" .RandomQuote)) }}

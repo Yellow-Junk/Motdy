@@ -1,0 +1,64 @@
+# Motdy example configuration (YAML).
+#
+# All system information from the old JSON config (Hostname, Kernel, Uptime,
+# LoadAvg, MemoryUsage, DiskUsage, LoggedInUsers, PrivateIp, PublicIp,
+# OSRelease, Date, Time, ...) is now a built-in variable resolved natively —
+# no shell commands needed. Run `motdy -list` to see every built-in.
+# Anything below is optional and only needed to extend the variable set.
+
+# A file path — or a built-in template name: default, clean, cyberpunk,
+# minimal, retro, sunset. Preview: motdy -template cyberpunk -output -
+template: example/template.tmpl
+output: example/motd.txt
+# output: -          # "-" prints to stdout instead of writing a file
+colors: true         # set to false (or export NO_COLOR) to disable styling
+
+# Safety/speed knobs (all optional):
+# command_timeout: 5s    # max runtime per custom command; "0" disables (env: MOTDY_COMMAND_TIMEOUT)
+# cache_ttl: 5m          # serve the rendered MOTD from cache for this long (env: MOTDY_CACHE_TTL)
+# cache_file: ~/.cache/motdy/motd   # cache location (env: MOTDY_CACHE_FILE)
+
+# Static values, usable directly in the template.
+variables:
+  Owner: "sysadmin"
+
+# Custom commands: shell output becomes a template variable.
+commands:
+  Motivation: "fortune 2>/dev/null || echo 'Make something great today.'"
+
+# Dynamic commands pick a command based on a switch value. switch_var may
+# reference built-ins (like DistroID) or variables produced by `commands`.
+dynamic_commands:
+  UpdatesAvailable:
+    switch_var: DistroID
+    cases:
+      ubuntu: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
+      debian: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
+      fedora: "dnf check-update -q | grep -vc '^$' || true"
+      arch: "checkupdates 2>/dev/null | wc -l"
+    default: "echo 'Unknown distro'"
+
+  Containers:
+    switch_cmd: "if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo none; fi"
+    cases:
+      podman: "podman ps -q 2>/dev/null | wc -l"
+      docker: "docker ps -q 2>/dev/null | wc -l"
+    default: "echo 'none'"
+
+# Commands that only run on a specific weekday.
+weekday_commands:
+  Monday:
+    DailyTask: "echo 'Time to review weekly goals!'"
+  Tuesday:
+    DailyTask: "echo 'Run database backups today.'"
+  Wednesday:
+    DailyTask: "echo 'Remember to update Neovim plugins!'"
+    UpdateCommand: "echo 'nvim --headless \"+Lazy! sync\" +qa'"
+  Thursday:
+    DailyTask: "echo 'Check error logs and monitoring dashboards.'"
+  Friday:
+    DailyTask: "echo 'Merge outstanding pull requests before the weekend!'"
+  Saturday:
+    DailyTask: "echo 'Enjoy the weekend!'"
+  Sunday:
+    DailyTask: "echo 'Prepare for the upcoming week.'"

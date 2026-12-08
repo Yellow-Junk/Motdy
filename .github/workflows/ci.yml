@@ -9,25 +9,22 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-    
+    env:
+      # Tool versions come from mise.toml; gopls is only needed in editors.
+      MISE_ENABLE_TOOLS: go,golangci-lint
+
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v4
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
+    - name: Set up tools
+      uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       with:
-        go-version: '1.24' # Using latest stable as 1.25 might not be fully supported by setup-go yet
-        check-latest: true
+        cache_key_prefix: mise-ci
 
     - name: Verify Dependencies
       run: go mod tidy && go mod verify
 
-    - name: Lint
-      uses: golangci/golangci-lint-action@v6
-      with:
-        version: latest
-        args: --timeout=5m
-
-    - name: Test
-      run: go test -v -cover ./...
+    # Lint, race-enabled tests and every release target, as run locally.
+    - name: Check
+      run: mise run check

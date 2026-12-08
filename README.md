@@ -1,6 +1,6 @@
 # Motdy
 
-Motdy is a lightweight, and zero-dependency Go application that generates a dynamic Message of the Day (MOTD) for Linux systems. It allows you to configure shell commands or scripts, execute them, and use their output as variables within a Go text template to generate your final MOTD file.
+Motdy is a lightweight Go application that generates a dynamic Message of the Day (MOTD) for Linux systems. All common system information — hostname, IPs, uptime, load, memory, disk, logged-in users — is gathered **natively in Go** without shelling out, and you can still extend the variable set with your own commands.
 
 My main reason for it was to have an easy way to remind myself for certain commands I should run, since I mostly forget to update plugins, packages, etc. So I wanted something that would show me (in my face) commands I should run without me having to remember A) the command itself and B) to update things.
 
@@ -8,49 +8,52 @@ It's nothing special, there are probably easier and handier ways to do this but 
 
 ## Features
 
-- **Dynamic Content**: Run any shell command or script and capture its output.
-- **Templating Engine**: Uses Go's built-in `text/template` engine to format the final output.
-- **Configurable**: Easily map command outputs to template variables via a simple JSON configuration.
-- **Lightweight**: Compiled as a statically linked binary with no external dependencies.
+- **Built-in variables**: Hostname, IPs, OS release, kernel, uptime, load, memory, disk, logged-in users and more — all collected natively (no command-line calls, no `awk`/`grep`/`free`/`df` pipelines). Run `motdy -list` to see them all.
+- **Lazy evaluation**: built-ins are only resolved when your template actually references them, so e.g. the public IP is not fetched unless used.
+- **Extensible**: map any shell command's output to a template variable via `commands`, `weekday_commands` and `dynamic_commands`.
+- **Templating engine**: Go's `text/template` with the full [Sprig](https://masterminds.github.io/sprig/) function set plus ANSI color helpers.
+- **Colors**: style output easily with `{{ red .Var }}`, `{{ bold .Var }}`, `{{ color "bold,cyan" .Var }}`, etc. Respects `NO_COLOR`.
+- **Built-in themes**: six ready-made templates (`default`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
+- **Config in your favorite format**: JSON, YAML or TOML, selected by file extension.
+- **Fast**: built-ins don't spawn processes; the compiled binary is statically linked.
 
 ## Installation & Compilation
 
-You can compile Motdy from source using Go. It is recommended to build it as a statically linked binary. It also supports compiling with versioning information.
-
 ```bash
-# Initialize the Go module
-go mod init motdy
-
-# Set version variables
-VERSION="v0.2.0"
-BUILD_TIME=$(date -u +'%Y-%m-%dT%H:%M:%SZ')
-GIT_COMMIT=$(git rev-parse HEAD 2>/dev/null || echo "None / build outside repository")
-
-# Build the static binary with versioning
-CGO_ENABLED=0 go build -ldflags="-s -w -X main.Version=$VERSION -X main.BuildTime=$BUILD_TIME -X 'main.GitCommit=$GIT_COMMIT'" -o motdy main.go
+./build.sh            # produces ./motdy (static binary with version info)
 ```
 
-Motdy includes a built-in installation feature that will copy the binary, create default configuration files, and set up a cron job for you. 
+or manually:
 
 ```bash
-# Run the built-in installer
+CGO_ENABLED=0 go build -o motdy ./cmd/motdy
+```
+
+Motdy includes a built-in installer that copies the binary, writes a default
+config and template, and sets up how motdy runs:
+
+```bash
 ./motdy --install
 ```
 
 By default, the installer will:
 
 1. Copy the binary to `~/.local/bin/motdy`
-2. Create a default config at `~/.config/motdy/config.json`
-3. Create a default template at `~/.config/motdy/template.txt`
-4. Add an `@hourly` cron job to your user's crontab
+2. Create a default config at `~/.config/motdy/config.yaml`
+3. Create a default template at `~/.config/motdy/template.tmpl`
+4. Ask how motdy should run: an `@hourly` cron job (the default), your shell startup file, or neither
 
-You can customize the installation using command line flags (see the Command Line Arguments section).
+Upgrading from 0.3.0: existing JSON configs and templates keep working. Re-running
+the installer writes the new `config.yaml` and `template.tmpl` and repoints the
+cron job at them, so copy over any customisations from `config.json` first.
 
-Alternatively, you can manually move the `motdy` binary to a suitable location in your PATH, such as `/usr/local/bin/`.
+Release binaries are built for Linux and macOS. Most built-in system variables
+read `/proc` and are only filled in on Linux.
+
+Alternatively, move the `motdy` binary to a suitable location in your PATH:
 
 ```bash
 sudo mv motdy /usr/local/bin/
-sudo chmod +x /usr/local/bin/motdy
 ```
 
 ## Configuration
@@ -58,146 +61,240 @@ sudo chmod +x /usr/local/bin/motdy
 The application searches for its configuration file in the following order:
 
 1. Path specified by the `MOTDY_CONFIG` environment variable (if set).
-2. User-specific configuration at `~/.config/motdy/config.json`.
-3. System-wide configuration at `/etc/motdy/config.json`.
+2. The first existing file `config.yaml`, `config.yml`, `config.json` or `config.toml` in `~/.config/motdy/`.
+3. The first existing file `config.yaml`, `config.yml`, `config.json` or `config.toml` in `/etc/motdy/`.
 
-You will need to create this directory and file. If you used the `--install` flag, a default configuration has already been created at `~/.config/motdy/config.json`.
+The format is selected by file extension — `.json`, `.yaml`/`.yml` and `.toml` are all supported with the same schema.
+
+### Config file
+
+```yaml
+template: ~/.config/motdy/template.tmpl   # path to the Go template
+output: ~/.motdy.txt                      # output file, or "-" for stdout
+colors: true                              # optional; NO_COLOR env also disables
+command_timeout: 5s                       # optional; max runtime per custom command ("0" disables)
+cache_ttl: 5m                             # optional; serve rendered MOTD from cache ("0"/omitted disables)
+cache_file: ~/.cache/motdy/motd           # optional; cache location
+
+variables:                                # optional static template variables
+  Greeting: "Welcome back!"
+
+commands:                                 # custom shell commands -> variables
+  Motivation: "fortune 2>/dev/null || echo 'Make something great today.'"
+
+dynamic_commands:                         # pick a command by switch value
+  UpdatesAvailable:
+    switch_var: DistroID                  # may reference any built-in variable
+    cases:
+      fedora: "dnf check-update -q | grep -vc '^$' || true"
+      ubuntu: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
+    default: "echo 'Unknown distro'"
+
+weekday_commands:                         # only run on the given weekday
+  Wednesday:
+    DailyTask: "echo 'Remember to update Neovim plugins!'"
+    UpdateCommand: "echo 'nvim --headless \"+Lazy! sync\" +qa'"
+```
+
+- **`template`**: path to your MOTD template file (`~` and env vars are expanded) — or the name of a [built-in template](#built-in-templates) such as `minimal`, `retro` or `cyberpunk`.
+- **`output`**: path where the rendered MOTD is written (usually `/etc/motd`), or `-` for stdout.
+- **`colors`**: (optional) set to `false` to disable ANSI styling helpers. The `NO_COLOR` environment variable and the `-no-color` flag also disable them.
+- **`command_timeout`**: (optional) Go duration bounding every custom command (default `5s`, `"0"` disables). Prevents a stuck command from blocking the MOTD — important when running motdy on shell startup.
+- **`cache_ttl`**: (optional) Go duration. When set, the rendered MOTD is cached and served without re-resolving anything until it expires. Ideal for per-shell usage.
+- **`cache_file`**: (optional) cache location; defaults to `<user-cache-dir>/motdy/motd`. Changing the config or template invalidates it; delete it to force a refresh before TTL expiry.
+- **`variables`**: (optional) static key-value pairs exposed to the template.
+- **`commands`**: key-value map of variable name → shell command, executed via `sh -c` (pipes etc. work). Commands run **in parallel** and each is bounded by `command_timeout`. A command here **overrides** a built-in of the same name.
+- **`weekday_commands`**: (optional) map of weekday name (`Monday`, ..., Title Case) → command map. These only run on that day.
+- **`dynamic_commands`**: (optional) run one of several commands based on a switch value.
+
+#### Dynamic commands
+
+```yaml
+VariableName:
+  switch_cmd: "command that prints the value to match"   # or:
+  switch_var: DistroID                                   # reuse an existing variable (incl. built-ins)
+  cases:
+    fedora: "command to run when the value is 'fedora'"
+    ubuntu: "command to run when the value is 'ubuntu'"
+  default: "command to run when nothing matches"          # optional
+```
+
+Only one of `switch_cmd` / `switch_var` should be given. `switch_var` accepts the name of a built-in variable (e.g. `DistroID`, `Kernel`, `Arch`) or a variable produced by `commands`.
+
+### Built-in variables
+
+All of these are available in templates without any configuration — `motdy -list` prints this list too:
+
+| Variable | Example output |
+| --- | --- |
+| `Hostname` | `server.example.com` |
+| `OSRelease` | `Fedora Linux 44 (KDE Plasma Desktop Edition)` |
+| `DistroID` | `fedora` (handy for `switch_var`) |
+| `Kernel` | `7.2.7-200.fc44.x86_64` |
+| `Arch` | `amd64` |
+| `CPUModel` | `Intel(R) Core(TM) i7-12700` |
+| `CPUCores` | `16` |
+| `Uptime` | `3 days, 2 hours, 15 minutes` |
+| `UptimeSeconds` | `268500` |
+| `BootTime` | `2026-09-27 14:03:22` |
+| `Date` | `Friday, October 02, 2026` |
+| `Time` | `13:30:38 CEST` |
+| `Weekday` | `Friday` |
+| `Timezone` | `CEST` |
+| `User` | `karsten` |
+| `HomeDir` | `/home/karsten` |
+| `Shell` | `/bin/bash` |
+| `Processes` | `412` |
+| `LoggedInUsers` | `8` (login sessions, like `who \| wc -l`) |
+| `LoadAvg` | `0.15 0.10 0.08` |
+| `Load1` / `Load5` / `Load15` | `0.15` |
+| `MemoryUsage` | `20.50% (3.20GB / 15.60GB)` |
+| `MemoryPercent` / `MemoryTotal` / `MemoryUsed` | `20.50%`, `15.60GB`, `3.20GB` |
+| `SwapUsage` | `4.00% (0.10GB / 2.00GB)` |
+| `DiskUsage` | `45G / 223G (21%)` (root filesystem) |
+| `DiskPercent` / `DiskTotal` / `DiskUsed` | `21%`, `223G`, `45G` |
+| `PrivateIp` | `eth0: 192.168.1.5, wlan0: 10.0.0.4` |
+| `PublicIp` | `203.0.113.7` (needs internet; override endpoint via `MOTDY_PUBLIC_IP_URL`) |
+| `Nameservers` | `192.168.1.1, fd00::1` |
+| `SSHClient` | `203.0.113.42` (client IP of current SSH session) |
+| `RandomQuote` | `Stay positive!` |
+
+A built-in that can't be resolved (e.g. `PublicIp` while offline) renders as an empty string and logs a warning to stderr — it never breaks the MOTD.
+
+### Template file (`template.tmpl`)
+
+The template uses Go `text/template` syntax — `{{ .VariableName }}` for
+variables, `{{ if .Var }}...{{ end }}` for conditionals, `{{ range }}` and so
+on. All [Sprig](https://masterminds.github.io/sprig/) functions are available
+(`upper`, `lower`, `title`, `default`, `printf`, `date`, `quote`, ...).
+
+Colors and text styles are one function call away:
+
+```gotemplate
+{{ red .Kernel }}                     {{! foreground color }}
+{{ bgBlue "hostname" }}               {{! background color }}
+{{ brightYellow .Uptime }}            {{! bright color }}
+{{ bold "Disk:" }} {{ .DiskUsage }}   {{! text attribute }}
+{{ color "bold,cyan" .Hostname }}     {{! combine styles }}
+{{ .PrivateIp | green }}              {{! pipe form }}
+```
+
+Style functions: `black`, `red`, `green`, `yellow`, `blue`, `magenta`,
+`cyan`, `white`, `gray`/`grey`, `brightRed`, `brightGreen`, `brightYellow`,
+`brightBlue`, `brightMagenta`, `brightCyan`, `brightWhite`, `bgBlack` …
+`bgBrightWhite`, and attributes `bold`, `dim`, `italic`, `underline`,
+`blink`, `invert`, `strike`. The generic `color` function takes any
+comma/space-separated combination.
+
+Undefined variables render as an empty string, so `{{ if .UpdateCommand }}`
+cleanly hides weekday-only sections on other days.
+
+### Built-in templates
+
+Motdy ships several embedded themes. Select one by name in the config:
+
+```yaml
+template: cyberpunk   # or minimal, clean, retro, sunset, default
+```
+
+or on the command line (`-template`) / via `MOTDY_TEMPLATE`. Preview any of
+them without touching your config:
 
 ```bash
-mkdir -p ~/.config/motdy
+motdy -template cyberpunk -output -
 ```
 
-### `config.json`
+| Name | Style |
+| --- | --- |
+| `default` | The classic boxed banner layout (installed as `template.tmpl`) |
+| `minimal` | Sparse, muted, borderless — just the facts |
+| `clean` | Rounded box with an aligned key/value grid, calm blue palette |
+| `retro` | 80s CRT boot screen, phosphor green + amber |
+| `cyberpunk` | Neon grid, skyline logo, hot magenta + electric cyan |
+| `sunset` | Warm dusk palette, sun-over-water logo |
 
-Create `/etc/motdy/config.json` with the following structure:
-
-```json
-{
-  "template": "/etc/motdy/template.txt",
-  "output": "/etc/motd",
-  "commands": {
-    "Hostname": "hostname -f",
-    "Uptime": "uptime -p",
-    "Kernel": "uname -r",
-    "LoadAvg": "cat /proc/loadavg | awk '{print $1, $2, $3}'"
-  },
-  "weekday_commands": {
-    "Wednesday": {
-      "UpdateCommand": "echo 'nvim --headless \"+Lazy! sync\" +qa'"
-    }
-  }
-}
-```
-
-- **`template`**: The absolute path to your MOTD Go template file.
-- **`output`**: The absolute path where the final MOTD will be written (usually `/etc/motd`).
-- **`commands`**: A key-value map where the key is the variable name to be used in the template, and the value is the shell command to execute. Commands are executed using `sh -c`, so pipes and other shell features are supported. These run every time.
-- **`weekday_commands`**: (Optional) A map where the key is the day of the week (e.g., `Monday`, `Tuesday`, etc. - must be Title Case) and the value is another key-value map of commands. These commands are *only* executed and available to the template on that specific day.
-- **`dynamic_commands`**: (Optional) A map of commands that are executed based on the evaluation of a switch condition. This allows for OS-specific or environment-specific logic.
-
-#### Dynamic Commands Structure
-
-Each entry in `dynamic_commands` takes the following format:
-
-```json
-"VariableName": {
-  "switch_cmd": "command to determine switch value",
-  "switch_var": "existing variable name to use as switch (alternative to switch_cmd)",
-  "cases": {
-    "expected_value_1": "command to run if matched",
-    "expected_value_2": "command to run if matched"
-  },
-  "default": "command to run if no cases match"
-}
-```
-
-- Only **one** of `switch_cmd` or `switch_var` should be provided. `switch_cmd` runs a fresh shell command, while `switch_var` reuses the output of a command already executed in the `commands` block.
-
-#### Example: OS-Specific Updates
-
-```json
-"UpdatesAvailable": {
-  "switch_cmd": "grep '^ID=' /etc/os-release | cut -d'=' -f2 | tr -d '\"'",
-  "cases": {
-    "ubuntu": "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'",
-    "fedora": "dnf check-update -q | grep -v '^$' | wc -l || echo '0'"
-  },
-  "default": "echo 'Unknown OS'"
-}
-```
-
-### `template.txt`
-
-Create your template file (e.g., `/etc/motdy/template.txt`). You can use the keys defined in the `commands`, `weekday_commands`, and `dynamic_commands` sections of your config as variables in the template using Go's `{{.VariableName}}` syntax.
-
-You can use Go template's `if` statements to conditionally render sections based on whether a weekday command was executed:
-
-```text
-Welcome to {{.Hostname}}!
-
-System Information:
--------------------
-OS Kernel:  {{.Kernel}}
-Uptime:     {{.Uptime}}
-Load Avg:   {{.LoadAvg}}
-
-{{if .UpdateCommand}}
-Wednesday Maintenance:
-----------------------
-Run: {{.UpdateCommand}}
-{{end}}
-```
+The template sources live in
+[`internal/assets/templates/`](internal/assets/templates) — copy one to your
+own file if you want to customize a theme (a path still works as `template:`,
+and a file on disk always wins over a same-named built-in).
 
 ## Usage
 
-Once configured, simply run the binary to generate the MOTD:
-
 ```bash
-sudo motdy
+motdy                          # generate the MOTD using the resolved config
+motdy -output -                # render to stdout (great for previewing)
+motdy -list                    # list built-in template variables
+motdy -version                 # print version info
 ```
 
-### Command Line Arguments and Environment Variables
-
-You can override the default paths using command line arguments or environment variables. This is useful for testing or running multiple instances.
+### Command line arguments and environment variables
 
 | Flag | Environment Variable | Default | Description |
 | --- | --- | --- | --- |
-| `-config` | `MOTDY_CONFIG` | Auto-detected | Path to the JSON configuration file. |
-| `-template` | `MOTDY_TEMPLATE` | (from config) | Override the template path defined in the config. |
-| `-output` | `MOTDY_OUTPUT` | (from config) | Override the output path defined in the config. |
-| `-install` | - | `false` | Install motdy, default config, template, and setup cron job. |
-| `-install-bin` | - | `~/.local/bin/motdy` | Path to install the binary. |
-| `-install-config` | - | `~/.config/motdy/config.json` | Path to install the default config. |
-| `-install-template` | - | `~/.config/motdy/template.txt` | Path to install the default template. |
-| `-schedule` | - | `@hourly` | Cron schedule expression for motdy. |
-| `-force` | - | `false` | Force overwrite of existing files during installation. |
+| `-config` | `MOTDY_CONFIG` | Auto-detected | Config file path (`.json`, `.yaml`/`.yml`, `.toml`). |
+| `-template` | `MOTDY_TEMPLATE` | (from config) | Override the template path, or a built-in template name. |
+| `-output` | `MOTDY_OUTPUT` | (from config) | Override the output path, `-` for stdout. |
+| `-no-color` | `NO_COLOR` | `false` | Disable ANSI styling. |
+| - | `MOTDY_COMMAND_TIMEOUT` | `5s` | Bound each custom command (`command_timeout` in config). |
+| - | `MOTDY_CACHE_TTL` | disabled | Cache the rendered MOTD (`cache_ttl` in config). |
+| - | `MOTDY_CACHE_FILE` | `<user-cache-dir>/motdy/motd` | Cache location (`cache_file` in config). |
+| `-list` | - | `false` | List built-in template variables and exit. |
+| `-install` | - | `false` | Install binary, default config and template; asks how motdy should run. |
+| `-mode` | - | (ask) | Skip the install prompt: `cron`, `shell`, or `none`. |
+| `-install-bin` | - | `~/.local/bin/motdy` | Where to install the binary. |
+| `-install-config` | - | `~/.config/motdy/config.yaml` | Where to install the default config. |
+| `-install-template` | - | `~/.config/motdy/template.tmpl` | Where to install the default template. |
+| `-schedule` | - | `@hourly` | Cron schedule expression. |
+| `-force` | - | `false` | Overwrite existing files during installation. |
 | `-version` | - | `false` | Print version information and exit. |
-
-**Example using flags:**
-
-```bash
-motdy -config ./test-config.json -template ./test-template.txt -output ./test-motd
-```
-
-**Example using environment variables:**
-
-```bash
-MOTDY_CONFIG=./test-config.json motdy
-```
 
 ### Automation
 
-To keep your MOTD updated, you can run `motdy` periodically using cron or a systemd timer.
+Run `motdy` periodically via cron or a systemd timer to keep the MOTD fresh:
 
-**Cron Example (runs every 5 minutes):**
-
-```bash
+```cron
 */5 * * * * /usr/local/bin/motdy
 ```
 
-## Error Handling
+Or generate it every time you open a shell:
 
-If a command fails to execute, its output variable in the template will be gracefully set to `[Error running command]`, preventing the entire MOTD generation from failing.
+```sh
+# ~/.zshrc / ~/.bashrc
+motdy -output -
+```
+
+`motdy -install` asks which you prefer (`-mode cron|shell|none` skips the
+prompt), detects existing cron jobs and shell entries, and offers to remove
+whichever one you didn't pick — so switching between the two is a single
+re-run of the installer.
+
+Every run resolves all variables fresh — there is no stale background state.
+To keep shell startup fast:
+
+- **Commands run in parallel**, so total time ≈ the slowest single item, not
+  the sum. Built-ins are native Go (no subprocesses) and effectively instant.
+- **`command_timeout`** (default `5s`) caps every custom command, so a hung
+  command can't block your prompt — it renders `[Error running command]`.
+- **`PublicIp`** has its own 3s HTTP timeout; if the network is down it
+  resolves to an empty value with a stderr warning.
+- **`cache_ttl`** (e.g. `5m`) serves the rendered MOTD straight from
+  `~/.cache/motdy/motd` — near-instant on every shell open, refreshed at most
+  once per TTL. A failed lookup never blocks output; it just warns on stderr.
+
+## Error handling
+
+- A failing custom command renders `[Error running command]` and logs a warning to stderr.
+- A failing built-in renders an empty string and logs a warning to stderr.
+- Either way, the rest of the MOTD is still generated.
+
+## Development
+
+```bash
+go build ./...       # build all packages
+go test ./...        # run tests
+go vet ./...         # static analysis
+./build.sh           # release-style build with version info
+```
 
 ## License
 

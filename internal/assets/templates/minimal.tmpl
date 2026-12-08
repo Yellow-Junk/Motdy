@@ -1,0 +1,17 @@
+{{/* minimal — sparse, muted, borderless. Palette: dim gray + cyan accent. */}}
+{{ bold .Hostname }}
+{{ dim (printf "%s · %s · %s" .OSRelease .Kernel .Arch) }}
+{{ dim "───" }}
+{{ .Date }} {{ dim "·" }} {{ .Time }} {{ dim "·" }} up {{ .Uptime }}
+{{ dim "load" }} {{ .LoadAvg }}  {{ dim "mem" }} {{ .MemoryPercent }}  {{ dim "disk" }} {{ .DiskPercent }}  {{ dim "users" }} {{ .LoggedInUsers }}
+{{ abbrev 60 .PrivateIp }}{{ if .PublicIp }} {{ dim "·" }} {{ .PublicIp }}{{ end }}
+{{- if .Containers }}
+{{ dim "containers" }} {{ .Containers }}
+{{- end }}
+{{- if .UpdatesAvailable }}
+{{ dim "updates" }} {{ .UpdatesAvailable }}{{ if .UpdateCommand }} {{ dim "→" }} {{ dim .UpdateCommand }}{{ end }}
+{{- end }}
+{{- if .DailyTask }}
+{{ cyan "→" }} {{ .DailyTask }}
+{{- end }}
+{{ dim (italic (printf "%q" .RandomQuote)) }}

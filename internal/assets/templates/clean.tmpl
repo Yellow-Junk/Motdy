@@ -1,0 +1,34 @@
+{{/* clean — rounded box, calm blue palette, aligned key/value grid. */}}
+{{- $b := "brightBlue" -}}
+{{- $a := "cyan" -}}
+{{ color $b "  ╭──────────────────────────────────────────────────────────────────────╮" }}
+{{ color $b "  │" }} {{ bold (printf "%-68s" (printf "◈ %s" .Hostname)) }} {{ color $b "│" }}
+{{ color $b "  │" }} {{ dim (printf "%-68s" (printf "  %s" (abbrev 66 (printf "%s · %s · %s" .OSRelease .Kernel .Arch)))) }} {{ color $b "│" }}
+{{ color $b "  ├──────────────────────────────────────────────────────────────────────┤" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "date") }} {{ printf "%-56s" .Date }} {{ color $b "│" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "time") }} {{ printf "%-56s" .Time }} {{ color $b "│" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "uptime") }} {{ printf "%-56s" .Uptime }} {{ color $b "│" }}
+{{ color $b "  ├──────────────────────────────────────────────────────────────────────┤" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "load") }} {{ printf "%-56s" .LoadAvg }} {{ color $b "│" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "memory") }} {{ printf "%-56s" .MemoryUsage }} {{ color $b "│" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "disk") }} {{ printf "%-56s" .DiskUsage }} {{ color $b "│" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "sessions") }} {{ printf "%-56s" (printf "%s logged in" .LoggedInUsers) }} {{ color $b "│" }}
+{{ color $b "  ├──────────────────────────────────────────────────────────────────────┤" }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "lan") }} {{ printf "%-56s" (abbrev 56 .PrivateIp) }} {{ color $b "│" }}
+{{- if .PublicIp }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "wan") }} {{ printf "%-56s" .PublicIp }} {{ color $b "│" }}
+{{- end }}
+{{- if .Containers }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "containers") }} {{ printf "%-56s" .Containers }} {{ color $b "│" }}
+{{- end }}
+{{- if .UpdatesAvailable }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "updates") }} {{ printf "%-56s" (abbrev 56 .UpdatesAvailable) }} {{ color $b "│" }}
+{{- end }}
+{{- if .UpdateCommand }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "cmd") }} {{ color $a (printf "%-56s" (abbrev 56 .UpdateCommand)) }} {{ color $b "│" }}
+{{- end }}
+{{- if .DailyTask }}
+{{ color $b "  │" }}  {{ dim (printf "%-10s" "focus") }} {{ color $a (printf "%-56s" (abbrev 56 .DailyTask)) }} {{ color $b "│" }}
+{{- end }}
+{{ color $b "  ╰──────────────────────────────────────────────────────────────────────╯" }}
+  {{ dim (italic (printf "%q" .RandomQuote)) }}

@@ -1,0 +1,72 @@
+# Motdy configuration.
+#
+# The system information commands from earlier JSON configs (Hostname, Kernel,
+# Uptime, LoadAvg, MemoryUsage, DiskUsage, LoggedInUsers, PrivateIp, PublicIp,
+# OSRelease, Date, Time, RandomQuote, ...) are now built-in variables resolved
+# natively by motdy — no shell calls required. Run `motdy -list` to see the
+# full list. Only add a `commands` entry when you want to extend or override.
+
+# Path to the Go template used to render the MOTD — or the name of a
+# built-in template: default, clean, cyberpunk, minimal, retro, sunset.
+# Preview one without installing: motdy -template cyberpunk -output -
+template: __MOTDY_TEMPLATE_PATH__
+
+# Where to write the rendered MOTD. Use "-" to print to stdout instead.
+output: ~/.motdy.txt
+
+# Set to false to disable the color helpers (they also respect NO_COLOR).
+colors: true
+
+# Max runtime per custom command; a stuck command can't hang your shell.
+# "0" disables the timeout. Env override: MOTDY_COMMAND_TIMEOUT.
+command_timeout: 5s
+
+# Serve the rendered MOTD from a cache for this long — makes per-shell
+# invocations instant. "0" or omitted disables. Env: MOTDY_CACHE_TTL.
+# cache_ttl: 5m
+
+# Static template variables.
+variables:
+  Greeting: "Welcome back!"
+
+# Custom shell commands whose output becomes a template variable.
+commands:
+  Motivation: "fortune 2>/dev/null || echo 'Make something great today.'"
+
+# Commands that pick an implementation based on a switch value.
+# switch_var may reference any built-in variable (e.g. DistroID) or any
+# variable produced by `commands`.
+dynamic_commands:
+  UpdatesAvailable:
+    switch_var: DistroID
+    cases:
+      ubuntu: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
+      debian: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
+      fedora: "dnf check-update -q | grep -vc '^$' || true"
+      arch: "checkupdates 2>/dev/null | wc -l"
+    default: "echo 'Unknown distro'"
+
+  Containers:
+    switch_cmd: "if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo none; fi"
+    cases:
+      podman: "podman ps -q 2>/dev/null | wc -l"
+      docker: "docker ps -q 2>/dev/null | wc -l"
+    default: "echo 'none'"
+
+# Commands that only run on a specific weekday (Title Case names).
+weekday_commands:
+  Monday:
+    DailyTask: "echo 'Time to review weekly goals!'"
+  Tuesday:
+    DailyTask: "echo 'Run database backups today.'"
+  Wednesday:
+    DailyTask: "echo 'Remember to update Neovim plugins!'"
+    UpdateCommand: "echo 'nvim --headless \"+Lazy! sync\" +qa'"
+  Thursday:
+    DailyTask: "echo 'Check error logs and monitoring dashboards.'"
+  Friday:
+    DailyTask: "echo 'Merge outstanding pull requests before the weekend!'"
+  Saturday:
+    DailyTask: "echo 'Enjoy the weekend!'"
+  Sunday:
+    DailyTask: "echo 'Prepare for the upcoming week.'"

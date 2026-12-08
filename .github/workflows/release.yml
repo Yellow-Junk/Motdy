@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        goos: [linux, darwin, windows]
+        goos: [linux, darwin]
         goarch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v4
@@ -47,14 +47,7 @@ jobs:
           chmod +x build.sh
           ./build.sh motdy-${{ matrix.goos }}-${{ matrix.goarch }}
 
-      - name: Upload Release Asset (Linux/Darwin)
-        if: matrix.goos != 'windows'
+      - name: Upload Release Asset
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload ${{ needs.release-please.outputs.tag_name }} motdy-${{ matrix.goos }}-${{ matrix.goarch }}
-
-      - name: Upload Release Asset (Windows)
-        if: matrix.goos == 'windows'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload ${{ needs.release-please.outputs.tag_name }} motdy-${{ matrix.goos }}-${{ matrix.goarch }}.exe

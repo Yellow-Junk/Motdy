@@ -30,4 +30,13 @@ jobs:
         args: --timeout=5m
 
     - name: Test
-      run: go test -v -cover ./...
+      run: go test -v -race -cover ./...
+
+    # Same targets as the release workflow, so a broken one fails here first.
+    - name: Cross-compile
+      run: |
+        for goos in linux darwin; do
+          for goarch in amd64 arm64; do
+            GOOS=$goos GOARCH=$goarch ./build.sh /tmp/motdy
+          done
+        done

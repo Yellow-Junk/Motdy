@@ -207,6 +207,16 @@ func removeOwnCronJob(crontab, binPath, configPath string) (string, bool) {
 	return strings.Join(kept, "\n"), removed
 }
 
+// removeOwnCronJobNow works on the crontab as it is after the question.
+func removeOwnCronJobNow(binPath, configPath string) error {
+	current, err := currentCron()
+	if err != nil {
+		return err
+	}
+	rest, _ := removeOwnCronJob(current, binPath, configPath)
+	return writeCron(rest)
+}
+
 // setupLive schedules "motdy refresh" and makes new shells run "motdy show".
 // The shell entry is only added once something is known to refresh.
 func (o *Options) setupLive(binPath, configPath, rcPath string, rcErr error) error {
@@ -224,9 +234,9 @@ func (o *Options) setupLive(binPath, configPath, rcPath string, rcErr error) err
 		}
 		// Only now that the replacement runs may the old job go.
 		crontab, cronErr := currentCron()
-		if rest, found := removeOwnCronJob(crontab, binPath, configPath); cronErr == nil && found &&
+		if _, found := removeOwnCronJob(crontab, binPath, configPath); cronErr == nil && found &&
 			o.confirmYesNo("The motdy cron job is no longer needed. Remove it?", true) {
-			if err := writeCron(rest); err != nil {
+			if err := removeOwnCronJobNow(binPath, configPath); err != nil {
 				o.printf("Could not remove cron job: %v\n", err)
 			}
 		}

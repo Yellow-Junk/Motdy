@@ -661,6 +661,10 @@ func (o *Options) offerOldStyleJobs(binPath string) error {
 	}
 	rest := strings.Join(kept, "\n")
 	if removed {
+		// The questions may have stayed open for a while.
+		if now, err := currentCron(); err != nil || now != current {
+			return errors.Join(err, errors.New("the crontab changed while asking: run this again"))
+		}
 		if err := writeCron(rest); err != nil {
 			return err
 		}

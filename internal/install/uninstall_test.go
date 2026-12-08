@@ -1,6 +1,7 @@
 package install
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -417,5 +418,49 @@ func TestInstallThemeRefusesWhatItCannotEdit(t *testing.T) {
 		if got := s.read(t, s.cfg); got != original {
 			t.Errorf("%q was rewritten to %q", original, got)
 		}
+	}
+}
+
+// editingReader changes the crontab just before the user answers.
+type editingReader struct {
+	answer *strings.Reader
+	edit   func()
+}
+
+func (r *editingReader) Read(p []byte) (int, error) {
+	if r.edit != nil {
+		r.edit()
+		r.edit = nil
+	}
+	return r.answer.Read(p)
+}
+
+// An edit saved while a question is open must survive the answer.
+func TestCrontabEditedDuringAQuestion(t *testing.T) {
+	const added = "@daily /usr/bin/added-meanwhile\n"
+	for name, job := range map[string]func(i installed) string{
+		"old style": func(i installed) string {
+			return "@daily " + i.bin + " -config /c -template /t\n"
+		},
+		"marked": func(i installed) string {
+			return rcMarker + "\n@daily " + i.bin + " -config " + i.cfg + "\n"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i := newInstalled(t, "none")
+			write(t, i.crontab, job(i))
+			o := i.options("live", "")
+			o.Refresh = func(string) error { return nil }
+			// Keep config and template, then the question about the job.
+			o.Stdin = io.MultiReader(strings.NewReader("n\n"), strings.NewReader("n\n"),
+				&editingReader{strings.NewReader("y\n"), func() { write(t, i.crontab, job(i)+added) }})
+			i.out.Reset()
+			if err := Run(o); err != nil {
+				t.Fatal(err)
+			}
+			if got := i.read(t, i.crontab); !strings.Contains(got, added) {
+				t.Errorf("the edit was lost: %q\n%s", got, i.out.String())
+			}
+		})
 	}
 }

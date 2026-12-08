@@ -8,7 +8,7 @@ import (
 )
 
 func TestTemplates(t *testing.T) {
-	want := []string{"brutalist", "clean", "cyberpunk", "default", "minimal", "retro", "sunset"}
+	want := []string{"brutalist", "clean", "cyberpunk", "default", "fresh", "military", "minimal", "monkeypark", "onepiece", "retro", "sunset"}
 	if got := TemplateNames(); !slices.Equal(got, want) {
 		t.Errorf("TemplateNames() = %v; want %v", got, want)
 	}

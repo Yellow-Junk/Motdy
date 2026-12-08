@@ -1,0 +1,53 @@
+{{/* monkeypark — jungle canopy, one resident, and a lot of bananas. */ -}}
+{{- define "meter" -}}
+{{- if not .value -}}
+{{ brightGreen .label }} {{ dim "n/a" }}
+{{- else -}}
+{{- $p := float64 (trimSuffix "%" .value) -}}
+{{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
+{{ brightGreen .label }} {{ color (ternary "bright-red" "bright-yellow" (ge $p 90.0)) (repeat $n "▓") }}{{ dim (repeat (sub 30 $n | int) "░") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
+{{- end -}}
+{{- $due := reminders }}
+{{ green (repeat 13 "▓▓▒▒░ ") }}
+{{ green (repeat 4 "    |        )      ") }}
+{{ brightGreen (repeat 4 "   <@>      (@>     ") }}
+{{ yellow "        .-\"\"\"\"\"-." }}
+{{ yellow "   .-. /  _   _  \\ .-.   " }}{{ color "bold,bright-yellow" "W E L C O M E   T O" }}
+{{ yellow "  ( (_|  (o) (o)  |_) )  " }}{{ color "bg-yellow,bold,black" (printf "  %s MONKEY PARK  " (clip 36 (upper .Hostname))) }}
+{{ yellow "   '-' \\  .-\"-.  / '-'   " }}{{ brightGreen .Date }}
+{{ yellow "        \\ '==='  /       " }}{{ dim (clip 54 (printf "%s, kernel %s" (regexReplaceAll " \\(.*\\)" .OSRelease "") .Kernel)) }}
+{{ yellow "         '-----'" }}
+
+{{ color "bg-green,bold,black" "  FEEDING TIME  " }}{{ green (repeat 62 "~") }}
+{{- range $i, $r := $due }}
+ {{ brightYellow "))" }} {{ color "bold,bright-white" (clip 44 $r.Text) }}  {{ yellow (clip 26 $r.Detail) }}
+{{- with $r.Command }}
+    {{ brightGreen "↳" }} {{ green (clip 70 .) }}
+{{- end }}
+{{- else }}
+ {{ color "bold,bright-yellow" ")) ALL BANANAS PICKED. Go climb something." }}
+{{- end }}
+{{- with .DailyTask }}
+ {{ brightYellow "))" }} {{ bold (clip 72 .) }}
+{{- end }}
+{{- with .UpdatesAvailable }}
+ {{ brightYellow "))" }} {{ clip 72 . }}
+{{- end }}
+{{- with .UpdateCommand }}
+    {{ brightGreen "↳" }} {{ green (clip 70 .) }}
+{{- end }}
+
+{{ color "bg-green,bold,black" "  THE ENCLOSURE  " }}{{ green (repeat 61 "~") }}
+ {{ template "meter" (dict "label" "memory" "value" .MemoryPercent) }}
+ {{ template "meter" (dict "label" "disk  " "value" .DiskPercent) }}
+ {{ brightGreen "lan   " }} {{ clip 60 (first (splitList ", " .PrivateIp) | toString) }}
+{{- with .PublicIp }}
+ {{ brightGreen "wan   " }} {{ . }}
+{{- end }}
+ {{ brightGreen "keepers" }} {{ .LoggedInUsers }}{{ with .Containers }}    {{ brightGreen "containers" }} {{ clip 40 . }}{{ end }}
+
+{{ green (repeat 13 "░▒▒▓▓ ") }}
+{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+  {{ italic . }}
+{{- end }}

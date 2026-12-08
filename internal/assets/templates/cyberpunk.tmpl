@@ -1,28 +1,51 @@
-{{/* cyberpunk — neon grid. Palette: hot magenta + electric cyan on dark. */}}
-{{ brightMagenta "  ▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░" }}
-{{ brightMagenta "  ▌" }} {{ brightCyan (printf "%-68s" "    ▄                                              ▄") }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▌" }} {{ brightCyan (printf "%-68s" "    █ ▄    ▄   ▄ ▄   ▄    ▄  ▄    ▄▄    ▄  ▄ ▄   █  ▄  ▄") }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▌" }} {{ brightCyan (printf "%-68s" "    █ █ ▄▄ █▌▟█ █  ▟█ ▟█▄ █▌ █ ▄▄ ██ ▄▄ █▌ █ █▌▟█▌▟█▌▟█▌█") }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▌" }} {{ magenta (printf "%-68s" "    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀") }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▌" }} {{ printf "%-68s" "" }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▌" }} {{ brightWhite (bold (printf "%-68s" (printf " >> MOTDY://%s — ALL SYSTEMS NOMINAL" (upper .Hostname)))) }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▌" }} {{ printf "%-68s" "" }} {{ brightMagenta "▐" }}
-{{ brightMagenta "  ▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░▓▒░" }}
-  {{ brightCyan "◢" }} {{ dim "sys  ►" }} {{ abbrev 72 (printf "%s · kernel %s · %s" .OSRelease .Kernel .Arch) }}
-  {{ brightCyan "◢" }} {{ dim "time ►" }} {{ .Date }} {{ dim "·" }} {{ .Time }}
-  {{ brightCyan "◢" }} {{ dim "upt  ►" }} {{ .Uptime }}
-  {{ magenta "▓▒░" }} {{ dim "[ LOAD ]" }}  {{ brightWhite .LoadAvg }}
-  {{ magenta "▓▒░" }} {{ dim "[ MEM  ]" }}  {{ brightWhite .MemoryUsage }}
-  {{ magenta "▓▒░" }} {{ dim "[ DISK ]" }}  {{ brightWhite .DiskUsage }}
-  {{ magenta "▓▒░" }} {{ dim "[ NET  ]" }}  {{ brightWhite (abbrev 64 .PrivateIp) }}{{ if .PublicIp }} {{ dim "⇢" }} {{ brightWhite .PublicIp }}{{ end }}
-  {{ magenta "▓▒░" }} {{ dim "[ USER ]" }}  {{ brightWhite .LoggedInUsers }} {{ dim "sessions" }}
-{{- if .Containers }}
-  {{ magenta "▓▒░" }} {{ dim "[ CTNR ]" }}  {{ brightWhite .Containers }} {{ dim "running" }}
+{{/* cyberpunk — night city: neon skyline, magenta and cyan on dark. */ -}}
+{{- define "meter" -}}
+{{- if not .value -}}
+{{ brightCyan .label }} {{ dim "n/a" }}
+{{- else -}}
+{{- $p := float64 (trimSuffix "%" .value) -}}
+{{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
+{{ brightCyan .label }} {{ color (ternary "bright-yellow" "bright-magenta" (ge $p 90.0)) (repeat $n "▰") }}{{ dim (repeat (sub 30 $n | int) "▱") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
+{{- end -}}
+{{- $due := reminders }}
+{{ magenta "                 ▄▄          ▄             ▗▄▖                  ▄▄▄" }}
+{{ magenta "       ▗▄▄▖      ██    ▄▄▄  ▐█▌     ▄▄    ▐█▌     ▄    ▗▄▄▖    ███    ▄▄" }}
+{{ brightMagenta "   ▄▄  ▐██▌ ▄▄▄  ██ ▄▄ ███  ▐█▌ ▄▄▄ ██ ▄▄ ▐█▌ ▄▄▄ ▐█▌▄▄ ▐██▌ ▄▄ ███ ▄▄ ██" }}
+{{ brightCyan (repeat 78 "▀") }}
+ {{ color "bg-magenta,bold,black" (printf " MOTDY://%s " (clip 40 (upper .Hostname))) }}{{ brightMagenta "▓▒░" }}
+ {{ brightCyan .Date }}
+ {{ dim (clip 76 (printf "%s // kernel %s" (regexReplaceAll " \\(.*\\)" .OSRelease "") .Kernel)) }}
+
+{{ color "bg-yellow,bold,black" " // CONTRACTS " }}{{ yellow "◣" }}{{ dim (repeat 62 "─") }}
+{{- range $i, $r := $due }}
+ {{ brightMagenta (printf "[%02d]" (add1 $i)) }} {{ color "bold,bright-white" (clip 42 (upper $r.Text)) }}  {{ brightYellow (clip 24 $r.Detail) }}
+{{- with $r.Command }}
+      {{ brightCyan "└─▶" }} {{ cyan (clip 66 .) }}
 {{- end }}
-{{- if .UpdatesAvailable }}
-  {{ brightMagenta "◢" }} {{ dim "upd  ►" }} {{ brightYellow .UpdatesAvailable }} {{ dim "pending" }}{{ if .UpdateCommand }} {{ dim "⇢" }} {{ brightYellow .UpdateCommand }}{{ end }}
+{{- else }}
+ {{ color "bold,bright-green" "[OK] NO OPEN CONTRACTS. The night is yours, choom." }}
 {{- end }}
-{{- if .DailyTask }}
-  {{ brightYellow "◢" }} {{ dim "job  ►" }} {{ .DailyTask }}
+{{- with .DailyTask }}
+ {{ brightYellow "[!!]" }} {{ bold (clip 72 .) }}
 {{- end }}
-  {{ magenta "▓▒░" }} {{ dim (printf "%q" .RandomQuote) }}
+{{- with .UpdatesAvailable }}
+ {{ brightYellow "[UP]" }} {{ clip 72 . }}
+{{- end }}
+{{- with .UpdateCommand }}
+      {{ brightCyan "└─▶" }} {{ cyan (clip 66 .) }}
+{{- end }}
+
+{{ color "bg-cyan,bold,black" " // DIAGNOSTICS " }}{{ cyan "◣" }}{{ dim (repeat 60 "─") }}
+ {{ template "meter" (dict "label" "MEM " "value" .MemoryPercent) }}
+ {{ template "meter" (dict "label" "DISK" "value" .DiskPercent) }}
+ {{ brightCyan "LAN " }} {{ clip 60 (first (splitList ", " .PrivateIp) | toString) }}
+{{- with .PublicIp }}
+ {{ brightCyan "WAN " }} {{ . }}
+{{- end }}
+ {{ brightCyan "JACKED IN" }} {{ .LoggedInUsers }}{{ with .Containers }}   {{ brightCyan "CONTAINERS" }} {{ clip 40 . }}{{ end }}
+
+{{ magenta (repeat 26 "▓▒░") }}
+{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+ {{ brightMagenta ">" }} {{ italic . }}
+{{- end }}

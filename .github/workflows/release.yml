@@ -36,7 +36,7 @@ jobs:
           fetch-depth: 0 # Need git history for commit info
 
       - name: Set up Go (version from mise.toml)
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           cache: false # never build release binaries from a restored cache
 

@@ -170,7 +170,9 @@ func Run(o Options) error {
 		if p, err := o.cacheFile(cfg, colorsEnabled); err != nil {
 			o.warnf("caching disabled: %v", err)
 		} else {
-			cachePath, key = p, o.cacheKey(cfg, templateData, colorsEnabled)
+			// The name picks the root template, so it is part of the identity.
+			identity := append([]byte(templateName+"\x00"), templateData...)
+			cachePath, key = p, o.cacheKey(cfg, identity, colorsEnabled)
 			if data, ok := readCache(p, key, ttl, o.Now()); ok {
 				return o.writeOutput(outputPath, data)
 			}

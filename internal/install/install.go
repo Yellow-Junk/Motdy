@@ -138,7 +138,7 @@ func Run(o Options) error {
 	if !installed {
 		// The binary that stays behind may be an older release that cannot
 		// read the new config.
-		o.printf("%s is a different build and was kept, so cron and shell setup are left unchanged.\n", binPath)
+		o.printf("%s was not replaced, so cron and shell setup are left unchanged.\n", binPath)
 		return nil
 	}
 
@@ -234,6 +234,9 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 		} else {
 			o.printf("motdy is already set up in %s\n", rcPath)
 		}
+		if cronErr == nil && cronWraps(crontab, binPath) {
+			o.println("A cron job runs motdy after other commands; edit it yourself with crontab -e.")
+		}
 		if cronExists && o.confirmYesNo("A motdy cron job already exists. Remove it?", true) {
 			if err := removeCronJob(binPath); err != nil {
 				o.printf("Could not remove cron job: %v\n", err)
@@ -256,7 +259,7 @@ func (o *Options) installBinary(binPath string) (bool, error) {
 		return false, fmt.Errorf("failed to get current executable path: %w", err)
 	}
 
-	if sameFile(currentExec, binPath) || sameContent(currentExec, binPath) {
+	if sameFile(currentExec, binPath) || (executable(binPath) && sameContent(currentExec, binPath)) {
 		o.printf("This build is already installed at %s. Skipping binary installation.\n", binPath)
 		return true, nil
 	}
@@ -300,6 +303,12 @@ func (o *Options) confirmOverwrite(path string) bool {
 		return true
 	}
 	return o.confirmYesNo(fmt.Sprintf("File %s already exists. Overwrite?", path), false)
+}
+
+// executable reports whether path is a regular file its owner can run.
+func executable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o100 != 0
 }
 
 // sameContent reports whether both files can be read and hold the same bytes.
@@ -379,6 +388,27 @@ func cronCommand(line, binPath string) (args string, runs bool) {
 		}
 	}
 	return "", false
+}
+
+// shellSeparator splits a command list into its simple commands.
+var shellSeparator = regexp.MustCompile(`&&|\|\||;|\|`)
+
+// cronWraps reports whether a job runs binPath after another command, as in
+// "cd /srv && motdy". Such a line is never removed, because that would take
+// the user's other commands with it.
+func cronWraps(crontab, binPath string) bool {
+	for _, line := range strings.Split(crontab, "\n") {
+		schedule := cronSchedule.FindString(line)
+		if schedule == "" {
+			continue
+		}
+		for _, command := range shellSeparator.Split(line[len(schedule):], -1)[1:] {
+			if _, runs := cronCommand(schedule+strings.TrimSpace(command), binPath); runs {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // cronEscape escapes "%", which cron otherwise turns into a newline.
@@ -470,7 +500,7 @@ func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) error 
 			}
 			continue
 		}
-		custom = custom || runs
+		custom = custom || runs || cronWraps(line, binPath)
 		kept = append(kept, line)
 	}
 	if custom {

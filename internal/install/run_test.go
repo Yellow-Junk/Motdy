@@ -453,3 +453,43 @@ func TestShellRCPath_RelocatedConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestWrappedCronJobsAreKept(t *testing.T) {
+	s := newSandbox(t)
+	bin := filepath.Join(s.home, "bin", "motdy")
+	job := "@daily /usr/bin/backup && " + bin + "\n"
+	write(t, s.crontab, job)
+
+	for _, mode := range []string{"cron", "shell"} {
+		o := s.options(mode, "y\n")
+		o.Force = true
+		if err := Run(o); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.read(t, s.crontab); got != job {
+			t.Errorf("%s mode changed a wrapped job: %q", mode, got)
+		}
+	}
+	if !strings.Contains(s.out.String(), "after other commands") {
+		t.Errorf("expected a notice: %s", s.out.String())
+	}
+	if cronWraps("@daily cd /srv && /usr/bin/stat "+bin+"\n", bin) {
+		t.Error("an argument is not an invocation")
+	}
+}
+
+func TestIdenticalButNotExecutableBinaryIsReplaced(t *testing.T) {
+	s := newSandbox(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(s.home, "motdy")
+	write(t, target, s.read(t, self))
+
+	o := s.options("none", "")
+	o.Force = true
+	if ok, err := o.installBinary(target); !ok || err != nil || !executable(target) {
+		t.Errorf("binary left unusable: %v, %v", ok, err)
+	}
+}

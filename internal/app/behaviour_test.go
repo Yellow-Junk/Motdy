@@ -355,3 +355,16 @@ func TestCacheKey_WorkingDirectory(t *testing.T) {
 		t.Error("without commands the directory is irrelevant")
 	}
 }
+
+func TestRun_CacheDistinguishesTemplateNames(t *testing.T) {
+	dir := t.TempDir()
+	both := `{{ define "a.tmpl" }}A{{ end }}{{ define "b.tmpl" }}B{{ end }}`
+	a, b := writeFile(t, dir, "a.tmpl", both), writeFile(t, dir, "b.tmpl", both)
+	extra := "cache_ttl: 1h\ncache_file: " + filepath.Join(dir, "cache") + "\n"
+	for path, want := range map[string]string{a: "A", b: "B"} {
+		out, _, err := renderRun(t, "", extra, func(o *Options) { o.TemplatePath = path })
+		if err != nil || out != want {
+			t.Errorf("%s = %q, %v; want %q", filepath.Base(path), out, err, want)
+		}
+	}
+}

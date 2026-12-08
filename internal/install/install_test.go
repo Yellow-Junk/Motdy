@@ -25,15 +25,16 @@ func TestCronEntryIn(t *testing.T) {
 }
 
 // Only jobs the installer wrote may go: ones with its marker, and the exact
-// form the 0.3.0 installer used before there was a marker.
+// form of the 0.3.0 installer is only removed after asking.
 func TestRemoveCronLines(t *testing.T) {
 	mine := "@daily " + testBin + " -config /etc/motdy/config.yaml\n" +
 		"0 8 * * 1 " + testBin + " -output /srv/report\n" +
-		"@reboot cd /srv && " + testBin + "\n"
+		"@reboot cd /srv && " + testBin + "\n" +
+		// Looks like 0.3.0, but only the user can tell.
+		"@hourly " + testBin + " -config /c.yaml -template /t.tmpl\n"
 	crontab := "0 * * * * /usr/bin/backup\n" +
 		rcMarker + "\n@hourly " + testBin + " -config /etc/motdy/config.yaml\n" +
-		mine +
-		"@hourly " + testBin + " -config /c.yaml -template /t.tmpl\n"
+		mine
 
 	got, removed := removeCronLines(crontab, testBin)
 	if want := "0 * * * * /usr/bin/backup\n" + mine; !removed || got != want {

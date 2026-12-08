@@ -1,6 +1,7 @@
 package install
 
 import (
+	"debug/buildinfo"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -59,6 +60,10 @@ func Uninstall(o Options) error {
 	for _, file := range files {
 		if info, err := os.Stat(file); err == nil && info.IsDir() {
 			return fmt.Errorf("%s is a directory, not removing it", file)
+		}
+		if _, err := os.Stat(file); err == nil && file == binPath && !isMotdy(file) {
+			o.printf("%s is not a motdy binary: left in place.\n", file)
+			continue
 		}
 		err := os.Remove(file)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -137,21 +142,18 @@ func (o *Options) removeCronEntries(binPath string) error {
 	if err != nil {
 		return err
 	}
-	rest, ours := removeCronLines(current, binPath)
-	if ours {
+	if rest, ours := removeCronLines(current, binPath); ours {
 		if err := writeCron(rest); err != nil {
 			return err
 		}
 		o.println("Removed the cron job.")
 	}
-	o.noteHandWrittenJobs(rest, binPath)
-	return nil
+	return o.offerOldStyleJobs(binPath)
 }
 
-// noteHandWrittenJobs points out jobs that run motdy but are not ours.
-func (o *Options) noteHandWrittenJobs(crontab, binPath string) {
-	rest, _ := removeCronLines(crontab, binPath)
-	if cronEntryIn(rest, binPath) || cronWraps(rest, binPath) {
-		o.println("A hand-written cron job also runs motdy; edit it yourself with crontab -e.")
-	}
+// isMotdy reports whether path is a build of motdy, of any version. Install
+// leaves a file alone when the user says so, and so must Uninstall.
+func isMotdy(path string) bool {
+	info, err := buildinfo.ReadFile(path)
+	return err == nil && info.Main.Path == "motdy"
 }

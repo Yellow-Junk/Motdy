@@ -193,8 +193,7 @@ func removeOwnCronJob(crontab, binPath, configPath string) (string, bool) {
 	removed, marked := false, false
 	for _, line := range strings.Split(crontab, "\n") {
 		args, runs := cronCommand(line, binPath)
-		owned := runs && (marked && (args == own || args == own+" refresh") ||
-			legacyArgs.MatchString(args) && strings.HasPrefix(args, own+" "))
+		owned := runs && marked && (args == own || args == own+" refresh")
 		marked = line == rcMarker
 		if owned {
 			removed = true
@@ -228,6 +227,11 @@ func (o *Options) setupLive(binPath, configPath, rcPath string, rcErr error) err
 		if rest, found := removeOwnCronJob(crontab, binPath, configPath); cronErr == nil && found &&
 			o.confirmYesNo("The motdy cron job is no longer needed. Remove it?", true) {
 			if err := writeCron(rest); err != nil {
+				o.printf("Could not remove cron job: %v\n", err)
+			}
+		}
+		if cronErr == nil {
+			if err := o.offerOldStyleJobs(binPath); err != nil {
 				o.printf("Could not remove cron job: %v\n", err)
 			}
 		}

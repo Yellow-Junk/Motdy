@@ -337,3 +337,85 @@ func TestReinstallKeepsTheInterval(t *testing.T) {
 		t.Errorf("timer:\n%s", got)
 	}
 }
+
+// An unmarked job in the 0.3.0 form may be the user's own: ask, default no.
+func TestUnmarkedOldStyleJobsAreOnlyRemovedWhenConfirmed(t *testing.T) {
+	for _, mode := range []string{"live", "shell", "uninstall"} {
+		t.Run(mode, func(t *testing.T) {
+			i := newInstalled(t, "none")
+			job := "@daily " + i.bin + " -config /srv/c.yaml -template /srv/t.tmpl\n"
+			act := func(answer string, force bool) {
+				t.Helper()
+				// install: keep config and template; uninstall: confirm first.
+				input := "n\nn\n" + answer
+				if mode == "uninstall" {
+					input = "y\n" + answer
+				}
+				i.mustReinstallOrUninstall(t, mode, input, force)
+			}
+			for _, answer := range []string{"", "\n", "n\n"} {
+				write(t, i.crontab, job)
+				act(answer, false)
+				if got := i.read(t, i.crontab); got != job {
+					t.Fatalf("answer %q: crontab = %q", answer, got)
+				}
+			}
+			act("", true)
+			if got := i.read(t, i.crontab); got != job {
+				t.Fatalf("-force must not decide this: %q", got)
+			}
+			act("y\n", false)
+			if got := i.read(t, i.crontab); strings.Contains(got, "/srv/c.yaml") {
+				t.Errorf("confirmed job remains: %q\n%s", got, i.out.String())
+			}
+		})
+	}
+}
+
+func (i installed) mustReinstallOrUninstall(t *testing.T, mode, input string, force bool) {
+	t.Helper()
+	i.out.Reset()
+	o := i.options(mode, input)
+	o.Force = force
+	o.Refresh = func(string) error { return nil }
+	run := Run
+	if mode == "uninstall" {
+		o.Mode, run = "", Uninstall
+	}
+	if err := run(o); err != nil {
+		t.Fatal(err, i.out.String())
+	}
+}
+
+func TestUninstallKeepsAFileThatIsNotMotdy(t *testing.T) {
+	i := newInstalled(t, "none")
+	write(t, i.bin, "#!/bin/sh\necho something else\n")
+	if err := i.uninstall(t, "y\n", nil); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(i.bin) || !strings.Contains(i.out.String(), "not a motdy binary") {
+		t.Errorf("output: %s", i.out.String())
+	}
+}
+
+// Editing line by line cannot handle every YAML shape; never write a broken one.
+func TestInstallThemeRefusesWhatItCannotEdit(t *testing.T) {
+	for _, original := range []string{
+		"{cache_ttl: 5m}\n",
+		"{template: old, cache_ttl: 5m}\n",
+		"\"template\": old\n",
+		"template: >\n  old\n",
+		"not: [valid\n",
+	} {
+		s := newLiveSandbox(t)
+		write(t, s.cfg, original)
+		o := s.options("none", "n\nn\n")
+		o.Theme = "fresh"
+		if err := Run(o); err == nil || !strings.Contains(err.Error(), "set template: fresh") {
+			t.Errorf("%q: err = %v", original, err)
+		}
+		if got := s.read(t, s.cfg); got != original {
+			t.Errorf("%q was rewritten to %q", original, got)
+		}
+	}
+}

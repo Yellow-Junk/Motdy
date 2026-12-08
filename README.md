@@ -63,7 +63,9 @@ motdy -purge uninstall    # also removes config, template and "done" records
 
 This removes the refresh timer and service, motdy's shell entries and cron jobs,
 saved results and the binary. Lines and cron jobs you wrote yourself are left in
-place and pointed out. Pass the same `-install-*` flags you installed with.
+place and pointed out. A cron job from motdy 0.3.0 carries no marker, so you are
+shown it and asked (default: keep). A file at the binary path that is not a motdy
+build is never deleted. Pass the same `-install-*` flags you installed with.
 
 Upgrading from 0.3.0: existing JSON configs and templates keep working. Re-running
 the installer writes the new `config.yaml` and `template.tmpl` and repoints the

@@ -305,7 +305,9 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 					o.printf("Could not remove cron job: %v\n", err)
 				}
 			}
-			o.noteHandWrittenJobs(crontab, binPath)
+			if err := o.offerOldStyleJobs(binPath); err != nil {
+				o.printf("Could not remove cron job: %v\n", err)
+			}
 		}
 		o.offerTimerRemoval(binPath)
 		o.recordLive(configPath, false)
@@ -403,12 +405,40 @@ func setTemplate(configPath, theme string) error {
 		return err
 	}
 	line := []byte("template: " + theme)
+	if _, err := config.Load(configPath); err != nil {
+		return fmt.Errorf("set template: %s in %s yourself: %w", theme, configPath, err)
+	}
 	if templateLine.Match(data) {
 		data = templateLine.ReplaceAllLiteral(data, line)
 	} else {
 		data = append(append(bytes.TrimRight(data, "\n"), '\n'), append(line, '\n')...)
 	}
+	if err := checkTemplate(data, theme); err != nil {
+		return fmt.Errorf("set template: %s in %s yourself: %w", theme, configPath, err)
+	}
 	return os.WriteFile(configPath, data, 0o644)
+}
+
+// checkTemplate verifies that an edited config still loads and selects theme.
+// Editing by line cannot handle every YAML shape.
+func checkTemplate(data []byte, theme string) error {
+	tmp, err := os.CreateTemp("", "motdy-*.yaml")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	cfg, err := config.Load(tmp.Name())
+	if err != nil {
+		return err
+	}
+	if cfg.Template != theme {
+		return fmt.Errorf("this file cannot be edited automatically")
+	}
+	return nil
 }
 
 // writeAsset writes content to path, creating parent directories.
@@ -589,26 +619,56 @@ func cronEntryIn(crontab, binPath string) bool {
 	return false
 }
 
-// removeCronLines strips the jobs the installer wrote for binPath, with their
-// marker: marked ones, and the unmarked form of the 0.3.0 installer. Jobs the
-// user wrote are never touched.
+// removeCronLines strips the jobs the installer wrote for binPath, which are
+// the marked ones. Anything else may be the user's own.
 func removeCronLines(crontab, binPath string) (string, bool) {
 	var kept []string
 	removed, marked := false, false
 	for _, line := range strings.Split(crontab, "\n") {
-		args, runs := cronCommand(line, binPath)
-		owned := runs && (marked || legacyArgs.MatchString(args))
+		_, runs := cronCommand(line, binPath)
+		owned := runs && marked
 		marked = line == rcMarker
 		if owned {
 			removed = true
-			if n := len(kept); n > 0 && kept[n-1] == rcMarker {
-				kept = kept[:n-1]
-			}
+			kept = kept[:len(kept)-1] // the marker
 			continue
 		}
 		kept = append(kept, line)
 	}
 	return strings.Join(kept, "\n"), removed
+}
+
+// offerOldStyleJobs asks about unmarked jobs in the form the 0.3.0 installer
+// wrote, one by one: the user may have written the same by hand, so the default
+// is to keep them. It then points out whatever still runs motdy by hand.
+func (o *Options) offerOldStyleJobs(binPath string) error {
+	current, err := currentCron()
+	if err != nil {
+		return err
+	}
+	var kept []string
+	removed, marked := false, false
+	for _, line := range strings.Split(current, "\n") {
+		args, runs := cronCommand(line, binPath)
+		candidate := runs && !marked && legacyArgs.MatchString(args)
+		marked = line == rcMarker
+		if candidate && !o.Force && o.confirmYesNo(fmt.Sprintf(
+			"This unmarked cron job looks like one from motdy 0.3.0:\n  %s\nRemove it?", line), false) {
+			removed = true
+			continue
+		}
+		kept = append(kept, line)
+	}
+	rest := strings.Join(kept, "\n")
+	if removed {
+		if err := writeCron(rest); err != nil {
+			return err
+		}
+	}
+	if other, _ := removeCronLines(rest, binPath); cronEntryIn(other, binPath) || cronWraps(other, binPath) {
+		o.println("A hand-written cron job also runs motdy; edit it yourself with crontab -e.")
+	}
+	return nil
 }
 
 // legacyArgs is the exact argument list the 0.3.0 installer wrote, from

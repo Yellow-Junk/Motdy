@@ -24,22 +24,24 @@ func TestCronEntryIn(t *testing.T) {
 	}
 }
 
+// Only jobs the installer wrote may go: ones with its marker, and the exact
+// form the 0.3.0 installer used before there was a marker.
 func TestRemoveCronLines(t *testing.T) {
+	mine := "@daily " + testBin + " -config /etc/motdy/config.yaml\n" +
+		"0 8 * * 1 " + testBin + " -output /srv/report\n" +
+		"@reboot cd /srv && " + testBin + "\n"
 	crontab := "0 * * * * /usr/bin/backup\n" +
-		"@hourly " + testBin + " -config /etc/motdy/config.yaml\n" +
-		"30 2 * * * /usr/bin/cleanup\n"
+		rcMarker + "\n@hourly " + testBin + " -config /etc/motdy/config.yaml\n" +
+		mine +
+		"@hourly " + testBin + " -config /c.yaml -template /t.tmpl\n"
 
 	got, removed := removeCronLines(crontab, testBin)
-	if !removed {
-		t.Fatal("expected a line to be removed")
+	if want := "0 * * * * /usr/bin/backup\n" + mine; !removed || got != want {
+		t.Errorf("removed = %v, got:\n%s\nwant:\n%s", removed, got, want)
 	}
-	if strings.Contains(got, testBin) {
-		t.Errorf("motdy line still present in result:\n%s", got)
+	if _, removed := removeCronLines(mine, testBin); removed {
+		t.Error("hand-written jobs are not ours")
 	}
-	if !strings.Contains(got, "/usr/bin/backup") || !strings.Contains(got, "/usr/bin/cleanup") {
-		t.Errorf("unrelated entries were dropped:\n%s", got)
-	}
-
 	if _, removed := removeCronLines(crontab, "/opt/other"); removed {
 		t.Error("expected no removal for absent binary path")
 	}
@@ -145,12 +147,14 @@ func TestSelectMode(t *testing.T) {
 		{"flag cron", "cron", "", modeCron},
 		{"flag shell", "shell", "", modeShell},
 		{"flag none", "none", "", modeNone},
-		{"prompt 1", "", "1\n", modeCron},
-		{"prompt 2", "", "2\n", modeShell},
-		{"prompt 3", "", "3\n", modeNone},
+		{"prompt 1", "", "1\n", modeLive},
+		{"prompt 2", "", "2\n", modeCron},
+		{"prompt 3", "", "3\n", modeShell},
+		{"prompt 4", "", "4\n", modeCronShell},
+		{"prompt 5", "", "5\n", modeNone},
 		{"prompt word", "", "shell\n", modeShell},
-		{"prompt empty defaults cron", "", "\n", modeCron},
-		{"non-interactive defaults cron", "", "", modeCron},
+		{"prompt empty defaults live", "", "\n", modeLive},
+		{"non-interactive defaults live", "", "", modeLive},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

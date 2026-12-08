@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"motdy/internal/app"
 	"motdy/internal/assets"
@@ -33,6 +34,13 @@ type Options struct {
 	// Empty means the user is asked interactively.
 	Mode  string
 	Force bool
+	// Theme selects a built-in template, also in an existing config.
+	Theme string
+	// Interval is how often the live mode timer refreshes. Zero keeps the
+	// current setting, or 15 minutes for a new timer.
+	Interval time.Duration
+	// Purge makes Uninstall remove configuration and "done" records too.
+	Purge bool
 
 	// Stdout receives progress output. Defaults to os.Stdout.
 	Stdout io.Writer
@@ -127,6 +135,19 @@ func Run(o Options) error {
 		return fmt.Errorf("the default config is YAML: %s must end in .yaml or .yml", o.ConfigPath)
 	}
 
+	theme := strings.ToLower(o.Theme)
+	if _, ok := assets.Template(theme); theme != "" && !ok {
+		return fmt.Errorf("unknown theme %q (available: %s)", o.Theme, strings.Join(assets.TemplateNames(), ", "))
+	}
+	if o.Interval != 0 {
+		if _, err := onCalendar(o.Interval); err != nil {
+			return err
+		}
+		if mode, ok := parseMode(o.Mode); ok && mode != modeLive {
+			return fmt.Errorf("-interval applies to live mode only; use -schedule with cron")
+		}
+	}
+
 	o.println("Starting motdy installation...")
 
 	binPath, err := absPath(o.BinPath)
@@ -151,6 +172,13 @@ func Run(o Options) error {
 	}
 	if err := o.writeAsset(templatePath, assets.DefaultTemplate); err != nil {
 		return err
+	}
+
+	if theme != "" {
+		if err := setTemplate(configPath, theme); err != nil {
+			return fmt.Errorf("select theme: %w", err)
+		}
+		o.printf("Theme: %s\n", theme)
 	}
 
 	if !installed {
@@ -198,30 +226,29 @@ func parseMode(mode string) (runMode, bool) {
 }
 
 // selectMode resolves the run mode from the Mode option, falling back to an
-// interactive prompt. Empty/invalid input defaults to cron, which preserves
-// the historical behavior for non-interactive installs.
+// interactive prompt. Empty or invalid input means live mode.
 func (o *Options) selectMode() runMode {
 	if mode, ok := parseMode(o.Mode); ok {
 		return mode
 	}
 
 	o.println("\nHow should motdy run?")
-	o.println("  [1] Cron job   — regenerate the output file on a schedule")
-	o.println("  [2] Shell rc   — print the MOTD every time you open a shell")
-	o.println("  [3] None       — run motdy manually")
+	o.println("  [1] Live       — checks run in the background, new shells show current values (recommended)")
+	o.println("  [2] Cron job   — regenerate the output file on a schedule")
+	o.println("  [3] Shell rc   — run everything each time you open a shell")
 	o.println("  [4] Both       — cron updates the file, new shells print it (a copy up to an hour old)")
-	o.println("  [5] Live       — checks run in the background, new shells show current values (recommended)")
+	o.println("  [5] None       — run motdy manually")
 	switch o.prompt("Choice [1]: ") {
-	case "2", "shell", "s", "rc":
+	case "2", "cron", "c":
+		return modeCron
+	case "3", "shell", "s", "rc":
 		return modeShell
-	case "3", "none", "n":
-		return modeNone
 	case "4", "both", "cron-shell":
 		return modeCronShell
-	case "5", "live", "l":
-		return modeLive
+	case "5", "none", "n":
+		return modeNone
 	default:
-		return modeCron
+		return modeLive
 	}
 }
 
@@ -272,13 +299,13 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 		} else {
 			o.printf("motdy is already set up in %s\n", rcPath)
 		}
-		if cronErr == nil && cronWraps(crontab, binPath) {
-			o.println("A cron job runs motdy after other commands; edit it yourself with crontab -e.")
-		}
-		if cronExists && o.confirmYesNo("A motdy cron job already exists. Remove it?", true) {
-			if err := removeCronJob(binPath); err != nil {
-				o.printf("Could not remove cron job: %v\n", err)
+		if cronErr == nil {
+			if _, ours := removeCronLines(crontab, binPath); ours && o.confirmYesNo("The motdy cron job is no longer needed. Remove it?", true) {
+				if err := removeCronJob(binPath); err != nil {
+					o.printf("Could not remove cron job: %v\n", err)
+				}
 			}
+			o.noteHandWrittenJobs(crontab, binPath)
 		}
 		o.offerTimerRemoval(binPath)
 		o.recordLive(configPath, false)
@@ -363,6 +390,25 @@ func (o *Options) installBinary(binPath string) (bool, error) {
 		return false, fmt.Errorf("failed to install binary: %w", err)
 	}
 	return true, nil
+}
+
+// templateLine matches the config's template setting.
+var templateLine = regexp.MustCompile(`(?m)^template:.*$`)
+
+// setTemplate points the config at a built-in theme, leaving the rest of the
+// file, comments included, as it is.
+func setTemplate(configPath, theme string) error {
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		return err
+	}
+	line := []byte("template: " + theme)
+	if templateLine.Match(data) {
+		data = templateLine.ReplaceAllLiteral(data, line)
+	} else {
+		data = append(append(bytes.TrimRight(data, "\n"), '\n'), append(line, '\n')...)
+	}
+	return os.WriteFile(configPath, data, 0o644)
 }
 
 // writeAsset writes content to path, creating parent directories.
@@ -543,12 +589,17 @@ func cronEntryIn(crontab, binPath string) bool {
 	return false
 }
 
-// removeCronLines strips every job running binPath, with its marker.
+// removeCronLines strips the jobs the installer wrote for binPath, with their
+// marker: marked ones, and the unmarked form of the 0.3.0 installer. Jobs the
+// user wrote are never touched.
 func removeCronLines(crontab, binPath string) (string, bool) {
 	var kept []string
-	removed := false
+	removed, marked := false, false
 	for _, line := range strings.Split(crontab, "\n") {
-		if _, runs := cronCommand(line, binPath); runs {
+		args, runs := cronCommand(line, binPath)
+		owned := runs && (marked || legacyArgs.MatchString(args))
+		marked = line == rcMarker
+		if owned {
 			removed = true
 			if n := len(kept); n > 0 && kept[n-1] == rcMarker {
 				kept = kept[:n-1]
@@ -608,7 +659,7 @@ func setupCronJob(stdout io.Writer, binPath, configPath, schedule string, subcom
 	return true, nil
 }
 
-// removeCronJob deletes all crontab lines running binPath.
+// removeCronJob deletes the installer's crontab jobs for binPath.
 func removeCronJob(binPath string) error {
 	current, err := currentCron()
 	if err != nil {

@@ -11,7 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"time"
 
 	"motdy/internal/app"
 	"motdy/internal/config"
@@ -28,6 +30,38 @@ func systemdQuote(s string) string {
 		return s
 	}
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `%`, `%%`, `$`, `$$`).Replace(s) + `"`
+}
+
+// onCalendar turns a refresh interval into a systemd calendar expression. Only
+// steps that divide the hour or the day repeat evenly, and at most 12 hours
+// stays clear of the staleness warning.
+func onCalendar(interval time.Duration) (string, error) {
+	switch minutes := int(interval / time.Minute); {
+	case interval%time.Minute != 0 || minutes < 1:
+	case minutes < 60 && 60%minutes == 0:
+		return fmt.Sprintf("*:0/%d", minutes), nil
+	case minutes%60 == 0 && minutes <= 12*60 && 24%(minutes/60) == 0:
+		return fmt.Sprintf("0/%d:00", minutes/60), nil
+	}
+	return "", fmt.Errorf("unsupported -interval %s: use 1m to 30m dividing an hour, or 1h, 2h, 3h, 4h, 6h, 8h or 12h", interval)
+}
+
+// calendarLine matches the schedule in a timer unit.
+var calendarLine = regexp.MustCompile(`(?m)^OnCalendar=(.+)$`)
+
+// schedule is the timer's calendar expression: the requested interval, else
+// what an existing timer has, else every 15 minutes.
+func (o *Options) schedule(timerPath string) string {
+	if o.Interval != 0 {
+		calendar, _ := onCalendar(o.Interval) // validated by Run
+		return calendar
+	}
+	if data, err := os.ReadFile(timerPath); err == nil {
+		if m := calendarLine.FindSubmatch(data); m != nil {
+			return string(m[1])
+		}
+	}
+	return "*:0/15"
 }
 
 // unitDir is where systemd looks for the user's own units.
@@ -62,12 +96,13 @@ func (o *Options) installTimer(binPath, configPath string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	calendar := o.schedule(filepath.Join(dir, timerUnit))
 	units := map[string]string{
 		serviceUnit: fmt.Sprintf("%s\n[Unit]\nDescription=Gather data for the message of the day\n\n"+
 			"[Service]\nType=oneshot\nExecStart=%s -config %s refresh\n",
 			rcMarker, systemdQuote(binPath), systemdQuote(configPath)),
 		timerUnit: rcMarker + "\n[Unit]\nDescription=Refresh the message of the day data\n\n" +
-			"[Timer]\nOnCalendar=*:0/15\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
+			"[Timer]\nOnCalendar=" + calendar + "\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n",
 	}
 
 	for name := range units {
@@ -103,7 +138,11 @@ func (o *Options) installTimer(binPath, configPath string) (bool, error) {
 	if err := systemctl("enable", "--now", timerUnit); err != nil {
 		return false, err
 	}
-	o.printf("Refresh timer enabled (every 15 minutes): %s\n", filepath.Join(dir, timerUnit))
+	// A running timer keeps its old schedule until restarted.
+	if err := systemctl("restart", timerUnit); err != nil {
+		return false, err
+	}
+	o.printf("Refresh timer enabled (OnCalendar=%s): %s\n", calendar, filepath.Join(dir, timerUnit))
 	return true, nil
 }
 

@@ -19,7 +19,7 @@ colors: true
 
 # Max runtime per custom command; a stuck command can't hang your shell.
 # "0" disables the timeout. Env override: MOTDY_COMMAND_TIMEOUT.
-command_timeout: 5s
+command_timeout: 20s
 
 # Serve the rendered MOTD from a cache for this long — makes per-shell
 # invocations instant. "0" or omitted disables. Env: MOTDY_CACHE_TTL.
@@ -33,19 +33,47 @@ variables:
 commands:
   Motivation: "fortune 2>/dev/null || echo 'Make something great today.'"
 
+# Reminders are listed only when something needs doing. Give each either
+#   every: 14d   due again this long after `motdy done <name>`
+#   check: ...   due while the command prints something other than 0
+# "command" is a hint shown next to it; motdy never runs it.
+# A check that fails is listed as "check failed" rather than hidden. Note that
+# cron has a short PATH: use full paths for tools outside /usr/bin.
+reminders:
+  dnf-updates:
+    text: System updates
+    command: sudo dnf upgrade
+    check: |
+      command -v dnf >/dev/null || exit 0
+      out=$(dnf -q check-update); status=$?
+      [ "$status" -eq 0 ] || [ "$status" -eq 100 ] || exit "$status"
+      printf '%s\n' "$out" | awk '/^Obsoleting/ { exit } NF == 3' | wc -l
+
+  apt-updates:
+    text: System updates
+    command: sudo apt upgrade
+    check: |
+      command -v apt-get >/dev/null || exit 0
+      out=$(apt-get -s upgrade) || exit
+      printf '%s\n' "$out" | grep -c '^Inst ' || true
+
+  flatpak-updates:
+    text: Flatpak updates
+    command: flatpak update
+    check: |
+      command -v flatpak >/dev/null || exit 0
+      out=$(flatpak remote-ls --updates) || exit
+      printf '%s\n' "$out" | grep -c . || true
+
+  nvim-plugins:
+    text: Update Neovim plugins
+    command: nvim --headless "+Lazy! sync" +qa
+    every: 14d
+
 # Commands that pick an implementation based on a switch value.
 # switch_var may reference any built-in variable (e.g. DistroID) or any
 # variable produced by `commands`.
 dynamic_commands:
-  UpdatesAvailable:
-    switch_var: DistroID
-    cases:
-      ubuntu: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
-      debian: "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'"
-      fedora: "dnf check-update -q | grep -vc '^$' || true"
-      arch: "checkupdates 2>/dev/null | wc -l"
-    default: "echo 'Unknown distro'"
-
   Containers:
     switch_cmd: "if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo none; fi"
     cases:
@@ -53,20 +81,7 @@ dynamic_commands:
       docker: "docker ps -q 2>/dev/null | wc -l"
     default: "echo 'none'"
 
-# Commands that only run on a specific weekday (Title Case names).
-weekday_commands:
-  Monday:
-    DailyTask: "echo 'Time to review weekly goals!'"
-  Tuesday:
-    DailyTask: "echo 'Run database backups today.'"
-  Wednesday:
-    DailyTask: "echo 'Remember to update Neovim plugins!'"
-    UpdateCommand: "echo 'nvim --headless \"+Lazy! sync\" +qa'"
-  Thursday:
-    DailyTask: "echo 'Check error logs and monitoring dashboards.'"
-  Friday:
-    DailyTask: "echo 'Merge outstanding pull requests before the weekend!'"
-  Saturday:
-    DailyTask: "echo 'Enjoy the weekend!'"
-  Sunday:
-    DailyTask: "echo 'Prepare for the upcoming week.'"
+# Commands that only run on a specific weekday (Title Case names), e.g.:
+# weekday_commands:
+#   Friday:
+#     DailyTask: "echo 'Merge outstanding pull requests before the weekend!'"

@@ -20,11 +20,17 @@
 
   {{ yellow "-- Application Status ---------------------------------------------------" }}
   {{ bold "Running Containers:" }} {{ .Containers }}
+{{- if .UpdatesAvailable }}
   {{ bold "Updates:" }}            {{ .UpdatesAvailable }}
+{{- end }}
+{{- if .DailyTask }}
 
   {{ yellow "-- Daily Focus ----------------------------------------------------------" }}
-  {{ .DailyTask }}{{ if .UpdateCommand }}
-  {{ bold "Updates Command:" }} {{ .UpdateCommand }}{{ end }}
+  {{ .DailyTask }}
+{{- end }}
+{{- if .UpdateCommand }}
+  {{ bold "Updates Command:" }} {{ .UpdateCommand }}
+{{- end }}
 
 {{ cyan "===========================================================================" }}
   {{ magenta (printf "%q" .RandomQuote) }}

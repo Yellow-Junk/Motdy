@@ -3,17 +3,14 @@
 {{ cyan "===========================================================================" }}
 
   {{ bold "Date:" }}          {{ .Date }}
-  {{ bold "Time:" }}          {{ .Time }}
   {{ bold "OS Release:" }}    {{ .OSRelease }}
   {{ bold "Kernel:" }}        {{ .Kernel }}
-  {{ bold "Uptime:" }}        {{ .Uptime }}
 
   {{ yellow "-- Network Information --------------------------------------------------" }}
   {{ bold "Private IP:" }}    {{ .PrivateIp }}
   {{ bold "Public IP:" }}     {{ .PublicIp }}
 
   {{ yellow "-- System Status --------------------------------------------------------" }}
-  {{ bold "Load Average:" }}  {{ .LoadAvg }}
   {{ bold "Memory Usage:" }}  {{ .MemoryUsage }}
   {{ bold "Disk Usage:" }}    {{ .DiskUsage }}
   {{ bold "Logged in:" }}     {{ .LoggedInUsers }} users

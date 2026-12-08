@@ -6,7 +6,7 @@
 # no shell commands needed. Run `motdy -list` to see every built-in.
 # Anything below is optional and only needed to extend the variable set.
 
-# A file path — or a built-in template name: default, clean, cyberpunk,
+# A file path — or a built-in template name: default, brutalist, clean, cyberpunk,
 # minimal, retro, sunset. Preview: motdy -template cyberpunk -output -
 template: example/template.tmpl
 output: example/motd.txt

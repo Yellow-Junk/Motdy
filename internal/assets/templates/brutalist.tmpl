@@ -1,0 +1,49 @@
+{{/* brutalist — constructivist poster: red wedge, flat colour blocks, hard
+edges. Block elements only, so shapes line up in any monospace font. It leaves
+out values that go stale between hourly runs. */ -}}
+{{- define "meter" -}}
+{{- $p := float64 (trimSuffix "%" .value) -}}
+{{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
+{{- $fill := ternary "bright-yellow" "red" (ge $p 90.0) -}}
+{{ color "bg-white,bold,black" .label }} {{ color $fill (repeat $n "█") }}{{ dim (repeat (sub 30 $n | int) "░") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
+{{- $due := reminders }}
+{{ color "bg-red,bold,bright-white" (printf "  %-43s" (clip 41 (upper .Hostname))) }}{{ red "▙" }}              {{ yellow "████████" }}
+{{ color "bg-red,bright-white" (printf "  %-47s" (upper .Date)) }}{{ red "▙" }}          {{ yellow "███" }}{{ color "bg-yellow,red" "▄▄▄▄▄" }}{{ brightWhite "████" }}
+{{ color "bg-red,bright-white" (printf "  %-51s" (clip 49 (printf "%s · %s" (regexReplaceAll " \\(.*\\)" .OSRelease "") .Kernel))) }}{{ red "▙" }}      {{ yellow "▀▀▀" }}{{ red "█████" }}{{ brightWhite "▀▀" }}{{ yellow "██" }}
+{{ red (printf "%s▘" (repeat 53 "▀")) }}         {{ red "▀▀▀▀▀" }}  {{ yellow "▀▀" }}
+
+{{ color "bg-yellow,bold,black" "  THE PLAN     " }}{{ yellow "▙" }} {{ red (repeat 55 "▄") }}
+{{- range $i, $r := $due }}
+
+ {{ red "██" }} {{ color "bold,bright-white" (printf "%02d  %s" (add1 $i) (clip 42 (upper $r.Text))) }}  {{ yellow (clip 24 $r.Detail) }}
+{{- with $r.Command }}
+ {{ red "▀▀" }}     {{ dim (printf "▸ %s" (clip 66 .)) }}
+{{- end }}
+{{- else }}
+
+ {{ color "bg-red,bold,bright-white" "  ★  PLAN FULFILLED. NOTHING IS DUE.  ★  " }}{{ red "▙" }}
+{{- end }}
+{{- with .DailyTask }}
+
+ {{ yellow "██" }} {{ bold (clip 72 .) }}
+{{- end }}
+{{- with .UpdateCommand }}
+ {{ yellow "▀▀" }}     {{ dim (printf "▸ %s" (clip 66 .)) }}
+{{- end }}
+
+{{ color "bg-white,bold,black" "  THE MACHINE  " }}{{ brightWhite "▙" }} {{ red (repeat 55 "▄") }}
+
+ {{ template "meter" (dict "label" " MEMORY " "value" .MemoryPercent) }}
+ {{ template "meter" (dict "label" " DISK   " "value" .DiskPercent) }}
+
+ {{ red "■" }} {{ bold "LAN" }}    {{ clip 60 (first (splitList ", " .PrivateIp) | toString) }}
+{{- with .PublicIp }}
+ {{ yellow "■" }} {{ bold "WAN" }}    {{ . }}
+{{- end }}
+ {{ brightWhite "■" }} {{ bold "USERS" }}  {{ .LoggedInUsers }}{{ with .Containers }}    {{ red "■" }} {{ bold "CONTAINERS" }}  {{ clip 40 . }}{{ end }}
+
+{{ red (repeat 12 "█") }}{{ yellow (repeat 5 "█") }}{{ brightWhite (repeat 3 "█") }}{{ red (repeat 52 "▀") }}
+{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+  {{ red "▌" }} {{ italic . }}
+{{- end }}

@@ -14,7 +14,7 @@ It's nothing special, there are probably easier and handier ways to do this but 
 - **Extensible**: map any shell command's output to a template variable via `commands`, `weekday_commands` and `dynamic_commands`.
 - **Templating engine**: Go's `text/template` with the full [Sprig](https://masterminds.github.io/sprig/) function set plus ANSI color helpers.
 - **Colors**: style output easily with `{{ red .Var }}`, `{{ bold .Var }}`, `{{ color "bold,cyan" .Var }}`, etc. Respects `NO_COLOR`.
-- **Built-in themes**: six ready-made templates (`default`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
+- **Built-in themes**: seven ready-made templates (`default`, `brutalist`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
 - **Config in your favorite format**: JSON, YAML or TOML, selected by file extension.
 - **Fast**: built-ins don't spawn processes; the compiled binary is statically linked.
 
@@ -107,6 +107,9 @@ weekday_commands:                         # only run on the given weekday
 - **`commands`**: key-value map of variable name → shell command, executed via `sh -c` (pipes etc. work). Commands run **in parallel** and each is bounded by `command_timeout`. A command here **overrides** a built-in of the same name.
 - **`weekday_commands`**: (optional) map of weekday name (`Monday`, ..., Title Case) → command map. These only run on that day.
 - **`dynamic_commands`**: (optional) run one of several commands based on a switch value.
+
+Templates can shorten long values with `{{ clip 40 .Hostname }}`, which counts
+characters (Sprig's `abbrev` counts bytes).
 
 ### Reminders
 
@@ -225,7 +228,7 @@ cleanly hides weekday-only sections on other days.
 Motdy ships several embedded themes. Select one by name in the config:
 
 ```yaml
-template: cyberpunk   # or minimal, clean, retro, sunset, default
+template: cyberpunk   # or brutalist, minimal, clean, retro, sunset, default
 ```
 
 or on the command line (`-template`) / via `MOTDY_TEMPLATE`. Preview any of
@@ -238,6 +241,7 @@ motdy -template cyberpunk -output -
 | Name | Style |
 | --- | --- |
 | `default` | The classic boxed banner layout (installed as `template.tmpl`) |
+| `brutalist` | Constructivist poster: red wedge, colour blocks, meters, numbered reminders; no values that go stale |
 | `minimal` | Sparse, muted, borderless — just the facts |
 | `clean` | Rounded box with an aligned key/value grid, calm blue palette |
 | `retro` | 80s CRT boot screen, phosphor green + amber |

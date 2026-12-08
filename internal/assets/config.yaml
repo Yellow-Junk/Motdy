@@ -7,7 +7,7 @@
 # full list. Only add a `commands` entry when you want to extend or override.
 
 # Path to the Go template used to render the MOTD — or the name of a
-# built-in template: default, clean, cyberpunk, minimal, retro, sunset.
+# built-in template: default, brutalist, clean, cyberpunk, minimal, retro, sunset.
 # Preview one without installing: motdy -template cyberpunk -output -
 template: __MOTDY_TEMPLATE_PATH__
 

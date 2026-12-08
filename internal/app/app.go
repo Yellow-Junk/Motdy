@@ -24,6 +24,7 @@ import (
 	"motdy/internal/assets"
 	"motdy/internal/config"
 	"motdy/internal/paths"
+	"motdy/internal/reminder"
 	"motdy/internal/render"
 	"motdy/internal/sysinfo"
 )
@@ -65,6 +66,9 @@ type Options struct {
 	// CacheFile overrides the cache path. Falls back to MOTDY_CACHE_FILE /
 	// config cache_file / <user-cache-dir>/motdy/motd.
 	CacheFile string
+	// StateDir holds the "motdy done" records. Defaults to
+	// ~/.local/state/motdy/reminders.
+	StateDir string
 	// Variables is the built-in variable registry. Defaults to
 	// sysinfo.Variables; tests may substitute fakes.
 	Variables map[string]sysinfo.Variable
@@ -163,6 +167,8 @@ func Run(o Options) error {
 		o.Runner = shellRunner(timeout)
 	}
 
+	intervals := o.intervalReminders(cfg)
+
 	// Serve a fresh cached rendering without resolving anything — this is
 	// what keeps per-shell invocations instant.
 	cachePath, key := "", ""
@@ -171,7 +177,8 @@ func Run(o Options) error {
 			o.warnf("caching disabled: %v", err)
 		} else {
 			// The name picks the root template, so it is part of the identity.
-			identity := append([]byte(templateName+"\x00"), templateData...)
+			// So are the due reminders: "motdy done" must show at once.
+			identity := fmt.Appendf(nil, "%s\x00%s\x00%v", templateName, templateData, intervals)
 			cachePath, key = p, o.cacheKey(cfg, identity, colorsEnabled)
 			if data, ok := readCache(p, key, ttl, o.Now()); ok {
 				return o.writeOutput(outputPath, data)
@@ -179,11 +186,32 @@ func Run(o Options) error {
 		}
 	}
 
+	var checks []reminder.Item
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		checks = o.checkReminders(cfg)
+	}()
 	vars := o.collect(tmpl, cfg)
+	wg.Wait()
+	due := sortItems(append(intervals, checks...))
+
+	listed := false
+	tmpl.Funcs(template.FuncMap{"reminders": func() []reminder.Item {
+		listed = true
+		return due
+	}})
 
 	var rendered bytes.Buffer
 	if err := render.Execute(tmpl, &rendered, vars); err != nil {
 		return err
+	}
+	if !listed && len(due) > 0 {
+		if b := rendered.Bytes(); len(b) > 0 && b[len(b)-1] != '\n' {
+			rendered.WriteByte('\n')
+		}
+		rendered.WriteString(formatReminders(due, colorsEnabled))
 	}
 
 	if cachePath != "" {
@@ -247,7 +275,7 @@ func (o *Options) cacheKey(cfg *config.Config, templateData []byte, colorsEnable
 	// Commands inherit the working directory (think "git branch"), so their
 	// output is only reusable from the same place.
 	dir := ""
-	if len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0 {
+	if len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands)+len(cfg.Reminders) > 0 {
 		dir, _ = os.Getwd()
 	}
 	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%t\x00%s\x00%s\x00%s",

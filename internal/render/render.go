@@ -12,6 +12,7 @@ import (
 	"github.com/Masterminds/sprig/v3"
 
 	"motdy/internal/color"
+	"motdy/internal/reminder"
 )
 
 // FuncMap builds the template function set: all of Sprig's functions plus
@@ -19,10 +20,23 @@ import (
 // false the styling functions render their input unstyled.
 func FuncMap(colorsEnabled bool) template.FuncMap {
 	funcs := sprig.TxtFuncMap()
+	funcs["clip"] = clip
+	// Placeholder so templates parse; the app supplies the due reminders.
+	funcs["reminders"] = func() []reminder.Item { return nil }
 	for name, fn := range color.FuncMap(colorsEnabled) {
 		funcs[name] = fn
 	}
 	return funcs
+}
+
+// clip shortens s to at most width characters, ending in an ellipsis. Sprig's
+// abbrev counts bytes and can cut a character in half.
+func clip(width int, s string) string {
+	runes := []rune(s)
+	if width < 1 || len(runes) <= width {
+		return s
+	}
+	return string(runes[:width-1]) + "…"
 }
 
 // Parse parses raw template content under the given display name.

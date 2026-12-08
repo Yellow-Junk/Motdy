@@ -10,16 +10,6 @@
     "Motivation": "fortune 2>/dev/null || echo 'Make something great today.'"
   },
   "dynamic_commands": {
-    "UpdatesAvailable": {
-      "switch_var": "DistroID",
-      "cases": {
-        "ubuntu": "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'",
-        "debian": "apt-get -s upgrade 2>/dev/null | grep -P '^\\d+ upgraded' || echo '0'",
-        "fedora": "dnf check-update -q | grep -vc '^$' || true",
-        "arch": "checkupdates 2>/dev/null | wc -l"
-      },
-      "default": "echo 'Unknown distro'"
-    },
     "Containers": {
       "switch_cmd": "if command -v podman >/dev/null 2>&1; then echo podman; elif command -v docker >/dev/null 2>&1; then echo docker; else echo none; fi",
       "cases": {
@@ -29,28 +19,16 @@
       "default": "echo 'none'"
     }
   },
-  "weekday_commands": {
-    "Monday": {
-      "DailyTask": "echo 'Time to review weekly goals!'"
+  "reminders": {
+    "flatpak-updates": {
+      "text": "Flatpak updates",
+      "command": "flatpak update",
+      "check": "command -v flatpak >/dev/null || exit 0; out=$(flatpak remote-ls --updates) || exit; printf '%s\\n' \"$out\" | grep -c . || true"
     },
-    "Tuesday": {
-      "DailyTask": "echo 'Run database backups today.'"
-    },
-    "Wednesday": {
-      "DailyTask": "echo 'Remember to update Neovim plugins!'",
-      "UpdateCommand": "echo 'nvim --headless \"+Lazy! sync\" +qa'"
-    },
-    "Thursday": {
-      "DailyTask": "echo 'Check error logs and monitoring dashboards.'"
-    },
-    "Friday": {
-      "DailyTask": "echo 'Merge outstanding pull requests before the weekend!'"
-    },
-    "Saturday": {
-      "DailyTask": "echo 'Enjoy the weekend!'"
-    },
-    "Sunday": {
-      "DailyTask": "echo 'Prepare for the upcoming week.'"
+    "nvim-plugins": {
+      "text": "Update Neovim plugins",
+      "command": "nvim --headless \"+Lazy! sync\" +qa",
+      "every": "14d"
     }
   }
 }

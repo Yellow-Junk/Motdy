@@ -3,28 +3,31 @@
 {{ cyan "===========================================================================" }}
 
   {{ bold "Date:" }}          {{ .Date }}
-  {{ bold "Time:" }}          {{ .Time }}
   {{ bold "OS Release:" }}    {{ .OSRelease }}
   {{ bold "Kernel:" }}        {{ .Kernel }}
-  {{ bold "Uptime:" }}        {{ .Uptime }}
 
   {{ yellow "-- Network Information --------------------------------------------------" }}
   {{ bold "Private IP:" }}    {{ .PrivateIp }}
   {{ bold "Public IP:" }}     {{ .PublicIp }}
 
   {{ yellow "-- System Status --------------------------------------------------------" }}
-  {{ bold "Load Average:" }}  {{ .LoadAvg }}
   {{ bold "Memory Usage:" }}  {{ .MemoryUsage }}
   {{ bold "Disk Usage:" }}    {{ .DiskUsage }}
   {{ bold "Logged in:" }}     {{ .LoggedInUsers }} users
 
   {{ yellow "-- Application Status ---------------------------------------------------" }}
   {{ bold "Running Containers:" }} {{ .Containers }}
+{{- if .UpdatesAvailable }}
   {{ bold "Updates:" }}            {{ .UpdatesAvailable }}
+{{- end }}
+{{- if .DailyTask }}
 
   {{ yellow "-- Daily Focus ----------------------------------------------------------" }}
-  {{ .DailyTask }}{{ if .UpdateCommand }}
-  {{ bold "Updates Command:" }} {{ .UpdateCommand }}{{ end }}
+  {{ .DailyTask }}
+{{- end }}
+{{- if .UpdateCommand }}
+  {{ bold "Updates Command:" }} {{ .UpdateCommand }}
+{{- end }}
 
 {{ cyan "===========================================================================" }}
   {{ magenta .RandomQuote }}

@@ -10,10 +10,11 @@ It's nothing special, there are probably easier and handier ways to do this but 
 
 - **Built-in variables**: Hostname, IPs, OS release, kernel, uptime, load, memory, disk, logged-in users and more — all collected natively (no command-line calls, no `awk`/`grep`/`free`/`df` pipelines). Run `motdy -list` to see them all.
 - **Lazy evaluation**: built-ins are only resolved when your template actually references them, so e.g. the public IP is not fetched unless used.
+- **Reminders**: updates and chores listed only when they need doing.
 - **Extensible**: map any shell command's output to a template variable via `commands`, `weekday_commands` and `dynamic_commands`.
 - **Templating engine**: Go's `text/template` with the full [Sprig](https://masterminds.github.io/sprig/) function set plus ANSI color helpers.
 - **Colors**: style output easily with `{{ red .Var }}`, `{{ bold .Var }}`, `{{ color "bold,cyan" .Var }}`, etc. Respects `NO_COLOR`.
-- **Built-in themes**: six ready-made templates (`default`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
+- **Built-in themes**: seven ready-made templates (`default`, `brutalist`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
 - **Config in your favorite format**: JSON, YAML or TOML, selected by file extension.
 - **Fast**: built-ins don't spawn processes; the compiled binary is statically linked.
 
@@ -41,7 +42,7 @@ By default, the installer will:
 1. Copy the binary to `~/.local/bin/motdy`
 2. Create a default config at `~/.config/motdy/config.yaml`
 3. Create a default template at `~/.config/motdy/template.tmpl`
-4. Ask how motdy should run: an `@hourly` cron job (the default), your shell startup file, or neither
+4. Ask how motdy should run: an `@hourly` cron job (the default), your shell startup file, both (`cron-shell`: cron updates the file and new shells print it), or neither
 
 Upgrading from 0.3.0: existing JSON configs and templates keep working. Re-running
 the installer writes the new `config.yaml` and `template.tmpl` and repoints the
@@ -106,6 +107,36 @@ weekday_commands:                         # only run on the given weekday
 - **`commands`**: key-value map of variable name → shell command, executed via `sh -c` (pipes etc. work). Commands run **in parallel** and each is bounded by `command_timeout`. A command here **overrides** a built-in of the same name.
 - **`weekday_commands`**: (optional) map of weekday name (`Monday`, ..., Title Case) → command map. These only run on that day.
 - **`dynamic_commands`**: (optional) run one of several commands based on a switch value.
+
+Templates can shorten long values with `{{ clip 40 .Hostname }}`, which counts
+characters (Sprig's `abbrev` counts bytes).
+
+### Reminders
+
+```yaml
+reminders:
+  flatpak-updates:
+    text: Flatpak updates
+    command: flatpak update          # shown as a hint, never run
+    check: "out=$(flatpak remote-ls --updates) || exit; echo \"$out\" | grep -c . || true"
+  nvim-plugins:
+    text: Update Neovim plugins
+    every: 14d                       # or 2w, 36h
+```
+
+Each reminder has either `check` or `every`:
+
+- **`check`** is due while the command prints something other than `0`; the
+  first line is shown. A failing command is listed as `check failed`. A
+  pipeline only reports its last command's status, so capture the output first
+  (`out=$(tool) || exit`) as the installed config does.
+- **`every`** is due until you run `motdy done nvim-plugins`, and again after
+  the interval. `done` also refreshes the MOTD file. Records are per user, in
+  `~/.local/state/motdy/reminders/` (`XDG_STATE_HOME` is ignored, because cron
+  would not see it).
+
+Due reminders are added under "To do" at the end of any template. To place them
+yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
 
 #### Dynamic commands
 
@@ -197,7 +228,7 @@ cleanly hides weekday-only sections on other days.
 Motdy ships several embedded themes. Select one by name in the config:
 
 ```yaml
-template: cyberpunk   # or minimal, clean, retro, sunset, default
+template: cyberpunk   # or brutalist, minimal, clean, retro, sunset, default
 ```
 
 or on the command line (`-template`) / via `MOTDY_TEMPLATE`. Preview any of
@@ -210,6 +241,7 @@ motdy -template cyberpunk -output -
 | Name | Style |
 | --- | --- |
 | `default` | The classic boxed banner layout (installed as `template.tmpl`) |
+| `brutalist` | Constructivist poster: red wedge, colour blocks, meters, numbered reminders; no values that go stale |
 | `minimal` | Sparse, muted, borderless — just the facts |
 | `clean` | Rounded box with an aligned key/value grid, calm blue palette |
 | `retro` | 80s CRT boot screen, phosphor green + amber |
@@ -227,6 +259,7 @@ and a file on disk always wins over a same-named built-in).
 motdy                          # generate the MOTD using the resolved config
 motdy -output -                # render to stdout (great for previewing)
 motdy -list                    # list built-in template variables
+motdy done <name>              # record that you did a reminder
 motdy -version                 # print version info
 ```
 
@@ -243,7 +276,7 @@ motdy -version                 # print version info
 | - | `MOTDY_CACHE_FILE` | `<user-cache-dir>/motdy/motd` | Cache location (`cache_file` in config). |
 | `-list` | - | `false` | List built-in template variables and exit. |
 | `-install` | - | `false` | Install binary, default config and template; asks how motdy should run. |
-| `-mode` | - | (ask) | Skip the install prompt: `cron`, `shell`, or `none`. |
+| `-mode` | - | (ask) | Skip the install prompt: `cron`, `shell`, `cron-shell` or `none`. |
 | `-install-bin` | - | `~/.local/bin/motdy` | Where to install the binary. |
 | `-install-config` | - | `~/.config/motdy/config.yaml` | Where to install the default config. |
 | `-install-template` | - | `~/.config/motdy/template.tmpl` | Where to install the default template. |
@@ -266,10 +299,11 @@ Or generate it every time you open a shell:
 motdy -output -
 ```
 
-`motdy -install` asks which you prefer (`-mode cron|shell|none` skips the
+`motdy -install` asks which you prefer (`-mode cron|shell|cron-shell|none` skips the
 prompt), detects existing cron jobs and shell entries, and offers to remove
 whichever one you didn't pick — so switching between the two is a single
-re-run of the installer. Bash login shells (the macOS default for bash) only
+re-run of the installer. `cron-shell` mode needs an absolute or `~/` `output`;
+reinstall after changing it, since the shell entry names the file. Bash login shells (the macOS default for bash) only
 see the entry if your profile sources `~/.bashrc`.
 
 Every run resolves all variables fresh — there is no stale background state.

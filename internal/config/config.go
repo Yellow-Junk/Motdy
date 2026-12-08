@@ -26,6 +26,20 @@ type DynamicCommand struct {
 	Default   string            `json:"default,omitempty" yaml:"default,omitempty" toml:"default,omitempty"`
 }
 
+// Reminder is something to be told about only when it needs doing. Exactly
+// one of Every and Check decides when that is.
+type Reminder struct {
+	// Text describes what to do. Defaults to the reminder's name.
+	Text string `json:"text,omitempty" yaml:"text,omitempty" toml:"text,omitempty"`
+	// Command is shown as a hint. motdy never runs it.
+	Command string `json:"command,omitempty" yaml:"command,omitempty" toml:"command,omitempty"`
+	// Every makes it due this long after "motdy done" (e.g. "14d", "2w").
+	Every string `json:"every,omitempty" yaml:"every,omitempty" toml:"every,omitempty"`
+	// Check is a shell command; the reminder is due when it prints something
+	// other than "0", or fails.
+	Check string `json:"check,omitempty" yaml:"check,omitempty" toml:"check,omitempty"`
+}
+
 // Config is the motdy configuration file structure.
 type Config struct {
 	// Template is the path to the Go template used to render the MOTD.
@@ -43,6 +57,8 @@ type Config struct {
 	// CacheFile overrides the rendered-output cache location.
 	// Defaults to <user-cache-dir>/motdy/motd.
 	CacheFile string `json:"cache_file,omitempty" yaml:"cache_file,omitempty" toml:"cache_file,omitempty"`
+	// Reminders maps a name to something that is listed only when due.
+	Reminders map[string]Reminder `json:"reminders,omitempty" yaml:"reminders,omitempty" toml:"reminders,omitempty"`
 	// Variables defines static template variables.
 	Variables map[string]string `json:"variables,omitempty" yaml:"variables,omitempty" toml:"variables,omitempty"`
 	// Commands maps template variable names to shell commands.

@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 
+	"motdy/internal/app"
 	"motdy/internal/assets"
 	"motdy/internal/config"
 	"motdy/internal/paths"
@@ -37,6 +38,9 @@ type Options struct {
 	// Stdin is used for confirmations and the mode prompt.
 	// Defaults to os.Stdin.
 	Stdin io.Reader
+	// Render generates the MOTD once, so cron-shell mode has a file to show
+	// before the first cron run. Defaults to a normal motdy run.
+	Render func(configPath string) error
 }
 
 func (o *Options) withDefaults() {
@@ -45,6 +49,11 @@ func (o *Options) withDefaults() {
 	}
 	if o.Stdin == nil {
 		o.Stdin = os.Stdin
+	}
+	if o.Render == nil {
+		o.Render = func(configPath string) error {
+			return app.Run(app.Options{ConfigPath: configPath, Stdout: o.Stdout})
+		}
 	}
 }
 
@@ -102,7 +111,7 @@ func Run(o Options) error {
 	// Validate before touching anything on disk.
 	if o.Mode != "" {
 		if _, ok := parseMode(o.Mode); !ok {
-			return fmt.Errorf("unknown -mode %q (use cron, shell or none)", o.Mode)
+			return fmt.Errorf("unknown -mode %q (use cron, shell, cron-shell or none)", o.Mode)
 		}
 	}
 	if format, err := config.FormatForPath(o.ConfigPath); err != nil || format != config.FormatYAML {
@@ -155,9 +164,10 @@ func Run(o Options) error {
 type runMode int
 
 const (
-	modeCron  runMode = iota // scheduled, writes to the configured output file
-	modeShell                // prints the MOTD on every interactive shell
-	modeNone                 // no integration
+	modeCron      runMode = iota // scheduled, writes to the configured output file
+	modeShell                    // prints the MOTD on every interactive shell
+	modeNone                     // no integration
+	modeCronShell                // cron writes the file, new shells print it
 )
 
 // parseMode maps a -mode value to a run mode.
@@ -169,6 +179,8 @@ func parseMode(mode string) (runMode, bool) {
 		return modeShell, true
 	case "none", "skip":
 		return modeNone, true
+	case "cron-shell":
+		return modeCronShell, true
 	}
 	return modeCron, false
 }
@@ -185,11 +197,14 @@ func (o *Options) selectMode() runMode {
 	o.println("  [1] Cron job   — regenerate the output file on a schedule")
 	o.println("  [2] Shell rc   — print the MOTD every time you open a shell")
 	o.println("  [3] None       — run motdy manually")
+	o.println("  [4] Both       — cron updates the file, new shells print it (instant, best with update checks)")
 	switch o.prompt("Choice [1]: ") {
 	case "2", "shell", "s", "rc":
 		return modeShell
 	case "3", "none", "n":
 		return modeNone
+	case "4", "both", "cron-shell":
+		return modeCronShell
 	default:
 		return modeCron
 	}
@@ -208,7 +223,7 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 	switch mode {
 	case modeCron:
 		o.println("Setting up cron job...")
-		if err := setupCronJob(o.Stdout, binPath, configPath, o.Schedule); err != nil {
+		if _, err := setupCronJob(o.Stdout, binPath, configPath, o.Schedule); err != nil {
 			return fmt.Errorf("failed to setup cron job: %w", err)
 		}
 		// Only now that the replacement exists may the old one go.
@@ -217,6 +232,9 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 				o.printf("Could not remove shell entry: %v\n", err)
 			}
 		}
+
+	case modeCronShell:
+		return o.setupCronShell(binPath, configPath, rcPath, rcErr)
 
 	case modeShell:
 		command := fmt.Sprintf("%s -config %s -output -", shellQuote(binPath), shellQuote(configPath))
@@ -248,6 +266,53 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 			o.println("Note: existing motdy integrations were left untouched.")
 		}
 	}
+	return nil
+}
+
+// setupCronShell schedules motdy and makes new shells print the file it
+// writes, so slow checks never delay a prompt.
+func (o *Options) setupCronShell(binPath, configPath, rcPath string, rcErr error) error {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return err
+	}
+	output, err := paths.Expand(cfg.Output)
+	if err != nil {
+		return err
+	}
+	// Cron and this installer run from different directories, so a relative
+	// path would name two files.
+	if !filepath.IsAbs(output) {
+		return fmt.Errorf("cron-shell mode needs an absolute or ~/ file as \"output\" in %s", configPath)
+	}
+
+	o.println("Setting up cron job...")
+	scheduled, err := setupCronJob(o.Stdout, binPath, configPath, o.Schedule)
+	if err != nil {
+		return fmt.Errorf("failed to setup cron job: %w", err)
+	}
+	if !scheduled {
+		// That job may write elsewhere; the shell would show a stale file.
+		o.printf("No shell entry added. Remove your job with crontab -e and install again,\n"+
+			"or make it write %s and add the cat line yourself.\n", output)
+		return nil
+	}
+	if err := o.Render(configPath); err != nil {
+		o.printf("Could not generate the MOTD yet (cron will retry): %v\n", err)
+	}
+
+	command := fmt.Sprintf("cat %s 2>/dev/null", shellQuote(output))
+	if rcErr != nil {
+		o.printf("Could not detect a supported shell (%v).\n", rcErr)
+		o.printf("Add this to your shell startup file manually:\n  %s\n", command)
+		return nil
+	}
+	// The trailing comment records which installation owns the line.
+	line := interactiveOnly(rcPath, command) + showSuffix + binPath
+	if _, err := addShellEntry(rcPath, binPath, line); err != nil {
+		return fmt.Errorf("failed to update %s: %w", rcPath, err)
+	}
+	o.printf("New shells will show %s (%s)\n", output, rcPath)
 	return nil
 }
 
@@ -477,15 +542,15 @@ var legacyArgs = regexp.MustCompile(`^-config \S+ -template \S+$`)
 
 // setupCronJob registers a cron entry for motdy. An entry from an earlier
 // install is replaced, so a changed schedule or config path takes effect;
-// hand-written entries are left alone.
-func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) error {
+// hand-written entries are left alone, in which case it reports false.
+func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) (bool, error) {
 	// No -template: the config file decides, so editing it takes effect.
 	cronLine := fmt.Sprintf("%s %s -config %s", schedule,
 		cronEscape(shellQuote(binPath)), cronEscape(shellQuote(configPath)))
 
 	current, err := currentCron()
 	if err != nil {
-		return err
+		return false, err
 	}
 
 	var kept []string
@@ -505,15 +570,15 @@ func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) error 
 	}
 	if custom {
 		_, _ = fmt.Fprintln(stdout, "A hand-written motdy cron job exists, leaving the crontab unchanged.")
-		return nil
+		return false, nil
 	}
 
 	newCron := strings.TrimLeft(strings.Join(append(kept, rcMarker, cronLine), "\n"), "\n") + "\n"
 	if err := writeCron(newCron); err != nil {
-		return err
+		return false, err
 	}
 	_, _ = fmt.Fprintf(stdout, "Cron job scheduled as: %s\n", schedule)
-	return nil
+	return true, nil
 }
 
 // removeCronJob deletes all crontab lines running binPath.
@@ -572,6 +637,15 @@ func interactiveOnly(rcPath, command string) string {
 	return "case $- in *i*) " + command + " ;; esac"
 }
 
+// showSuffix ends a cron-shell entry, followed by the binary it belongs to.
+const showSuffix = " # shows output of "
+
+// ownedEntry reports whether a line below the marker is the installer's entry
+// for binPath: running it, or printing its output.
+func ownedEntry(line, binPath string) bool {
+	return strings.Contains(line, shellQuote(binPath)+" ") || strings.HasSuffix(line, showSuffix+binPath)
+}
+
 // splitShellEntry separates the installer's entry for binPath (the marker and
 // the line below it) from the rest of an rc file. Other lines mentioning
 // binPath belong to the user and are never touched.
@@ -579,7 +653,7 @@ func splitShellEntry(content, binPath string) (rest string, entry []string) {
 	lines := strings.Split(content, "\n")
 	var kept []string
 	for i := 0; i < len(lines); i++ {
-		if lines[i] == rcMarker && i+1 < len(lines) && strings.Contains(lines[i+1], shellQuote(binPath)+" ") {
+		if lines[i] == rcMarker && i+1 < len(lines) && ownedEntry(lines[i+1], binPath) {
 			entry = append(entry, lines[i+1])
 			i++
 			// Drop the blank line the installer added above the marker.

@@ -1,0 +1,52 @@
+{{/* military — field briefing: hazard tape, stencil caps, olive greens. */ -}}
+{{- define "meter" -}}
+{{- $p := float64 (trimSuffix "%" .value) -}}
+{{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
+{{ bold .label }} {{ green "[" }}{{ color (ternary "bright-red" "green" (ge $p 90.0)) (repeat $n "■") }}{{ dim (repeat (sub 30 $n | int) "·") }}{{ green "]" }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
+{{- define "head" -}}
+{{ color "bg-green,bold,black" (printf " %s " .) }}{{ green (repeat (sub 76 (len .) | int) "═") }}
+{{- end -}}
+{{- $due := reminders }}
+{{ color "bg-yellow,black" (repeat 39 "▚▞") }}
+{{ green (printf "╔%s╗" (repeat 76 "═")) }}
+{{ green "║" }}  {{ yellow "★ ★ ★" }}   {{ color "bold,bright-white" (printf "%-64s" "F I E L D   B R I E F I N G") }}  {{ green "║" }}
+{{ green "║" }}  {{ printf "%-8s" "UNIT" | dim }}{{ bold (printf "%-66s" (clip 60 (upper .Hostname))) }}{{ green "║" }}
+{{ green "║" }}  {{ printf "%-8s" "DATE" | dim }}{{ printf "%-66s" (upper .Date) }}{{ green "║" }}
+{{ green "║" }}  {{ printf "%-8s" "GEAR" | dim }}{{ printf "%-66s" (clip 64 (printf "%s / %s" (regexReplaceAll " \\(.*\\)" .OSRelease "") .Kernel)) }}{{ green "║" }}
+{{ green (printf "╚%s╝" (repeat 76 "═")) }}
+
+{{ template "head" "OBJECTIVES" }}
+{{- range $i, $r := $due }}
+ {{ yellow "[ ]" }} {{ color "bold,bright-white" (printf "OBJ-%d  %s" (add1 $i) (clip 38 (upper $r.Text))) }}  {{ yellow (clip 22 $r.Detail) }}
+{{- with $r.Command }}
+     {{ dim "ORDERS:" }} {{ green (clip 66 .) }}
+{{- end }}
+{{- else }}
+ {{ color "bold,bright-green" "[X] ALL OBJECTIVES COMPLETE. STAND DOWN, SOLDIER." }}
+{{- end }}
+{{- with .DailyTask }}
+ {{ yellow "[!]" }} {{ bold (clip 72 .) }}
+{{- end }}
+{{- with .UpdatesAvailable }}
+ {{ yellow "[!]" }} {{ clip 72 . }}
+{{- end }}
+{{- with .UpdateCommand }}
+     {{ dim "ORDERS:" }} {{ green (clip 66 .) }}
+{{- end }}
+
+{{ template "head" "LOGISTICS" }}
+ {{ template "meter" (dict "label" "MEMORY " "value" .MemoryPercent) }}
+ {{ template "meter" (dict "label" "DISK   " "value" .DiskPercent) }}
+
+{{ template "head" "SIGNALS" }}
+ {{ bold "LAN    " }} {{ clip 60 (first (splitList ", " .PrivateIp) | toString) }}
+{{- with .PublicIp }}
+ {{ bold "WAN    " }} {{ . }}
+{{- end }}
+ {{ bold "ON POST" }} {{ .LoggedInUsers }}{{ with .Containers }}    {{ bold "CONTAINERS" }} {{ clip 40 . }}{{ end }}
+
+{{ color "bg-yellow,black" (repeat 39 "▚▞") }}
+{{- range splitList "\n" (wrap 66 .RandomQuote) }}
+ {{ dim "INTERCEPT:" }} {{ . }}
+{{- end }}

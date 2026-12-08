@@ -14,7 +14,7 @@ It's nothing special, there are probably easier and handier ways to do this but 
 - **Extensible**: map any shell command's output to a template variable via `commands`, `weekday_commands` and `dynamic_commands`.
 - **Templating engine**: Go's `text/template` with the full [Sprig](https://masterminds.github.io/sprig/) function set plus ANSI color helpers.
 - **Colors**: style output easily with `{{ red .Var }}`, `{{ bold .Var }}`, `{{ color "bold,cyan" .Var }}`, etc. Respects `NO_COLOR`.
-- **Built-in themes**: seven ready-made templates (`default`, `brutalist`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
+- **Built-in themes**: eleven ready-made templates (`default`, `brutalist`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
 - **Config in your favorite format**: JSON, YAML or TOML, selected by file extension.
 - **Fast**: built-ins don't spawn processes; the compiled binary is statically linked.
 
@@ -228,7 +228,7 @@ cleanly hides weekday-only sections on other days.
 Motdy ships several embedded themes. Select one by name in the config:
 
 ```yaml
-template: cyberpunk   # or brutalist, minimal, clean, retro, sunset, default
+template: cyberpunk   # see the table below for all names
 ```
 
 or on the command line (`-template`) / via `MOTDY_TEMPLATE`. Preview any of
@@ -242,10 +242,14 @@ motdy -template cyberpunk -output -
 | --- | --- |
 | `default` | The classic boxed banner layout (installed as `template.tmpl`) |
 | `brutalist` | Constructivist poster: red wedge, colour blocks, meters, numbered reminders; no values that go stale |
+| `military` | Field briefing: hazard tape, reminders as objectives |
+| `monkeypark` | Jungle canopy and a monkey; reminders at feeding time |
+| `fresh` | Light and airy, thin rules, lots of space |
+| `onepiece` | Fan theme: straw hat jolly roger and a bounty board |
 | `minimal` | Sparse, muted, borderless — just the facts |
 | `clean` | Rounded box with an aligned key/value grid, calm blue palette |
 | `retro` | 80s CRT boot screen, phosphor green + amber |
-| `cyberpunk` | Neon grid, skyline logo, hot magenta + electric cyan |
+| `cyberpunk` | Night city: neon skyline, reminders as contracts |
 | `sunset` | Warm dusk palette, sun-over-water logo |
 
 The template sources live in

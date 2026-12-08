@@ -1,0 +1,54 @@
+{{/* onepiece — fan theme: straw hat jolly roger, bounty board, open sea. */ -}}
+{{- define "meter" -}}
+{{- $p := float64 (trimSuffix "%" .value) -}}
+{{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
+{{ bold .label }} {{ color (ternary "bright-red" "bright-blue" (ge $p 90.0)) (repeat $n "█") }}{{ dim (repeat (sub 30 $n | int) "░") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
+{{- define "head" -}}
+{{ color "bg-red,bold,bright-white" (printf "  %s  " .) }}{{ red "▶" }} {{ yellow (repeat (sub 72 (len .) | int) "═") }}
+{{- end -}}
+{{- $due := reminders }}
+{{ brightYellow "           _.-----._" }}
+{{ brightYellow "         .'         '.           " }}{{ color "bold,bright-white" "T H E   G R A N D   L I N E" }}
+{{ brightYellow "        /_____________\\" }}
+{{ brightRed "        |#############|          " }}{{ color "bg-yellow,bold,black" (printf "  ABOARD THE %s  " (clip 30 (upper .Hostname))) }}
+{{ brightYellow "  _____/_______________\\_____" }}
+{{ brightYellow " (___________________________)   " }}{{ brightCyan .Date }}
+{{ brightWhite "        /   _     _   \\          " }}{{ dim (clip 42 (regexReplaceAll " \\(.*\\)" .OSRelease "")) }}
+{{ brightWhite "       |   (@)   (@)   |         " }}{{ dim (clip 42 (printf "kernel %s" .Kernel)) }}
+{{ brightWhite "  <==.  \\      ^      /  .==>" }}
+{{ brightWhite "      '=.'._|||||||_.'.='" }}
+{{ brightWhite "  <==='    '-------'    '===>" }}
+
+{{ template "head" "BOUNTY BOARD" }}
+{{- range $i, $r := $due }}
+ {{ color "bg-white,bold,black" " WANTED " }} {{ color "bold,bright-white" (clip 42 (upper $r.Text)) }}  {{ brightYellow (clip 22 $r.Detail) }}
+{{- with $r.Command }}
+          {{ brightCyan "▸" }} {{ cyan (clip 66 .) }}
+{{- end }}
+{{- else }}
+ {{ color "bold,bright-cyan" "~~ CALM SEAS. Nothing on the bounty board. Time for meat!" }}
+{{- end }}
+{{- with .DailyTask }}
+ {{ color "bg-white,bold,black" " ORDERS " }} {{ bold (clip 68 .) }}
+{{- end }}
+{{- with .UpdatesAvailable }}
+ {{ color "bg-white,bold,black" " SUPPLY " }} {{ clip 68 . }}
+{{- end }}
+{{- with .UpdateCommand }}
+          {{ brightCyan "▸" }} {{ cyan (clip 66 .) }}
+{{- end }}
+
+{{ template "head" "SHIP'S LOG" }}
+ {{ template "meter" (dict "label" "HOLD    mem " "value" .MemoryPercent) }}
+ {{ template "meter" (dict "label" "CARGO   disk" "value" .DiskPercent) }}
+ {{ bold "DEN DEN lan " }} {{ clip 60 (first (splitList ", " .PrivateIp) | toString) }}
+{{- with .PublicIp }}
+ {{ bold "DEN DEN wan " }} {{ . }}
+{{- end }}
+ {{ bold "CREW        " }} {{ .LoggedInUsers }}{{ with .Containers }}    {{ bold "BARRELS" }} {{ clip 40 . }}{{ end }}
+
+{{ brightBlue (repeat 13 "~^~~^~") }}
+{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+  {{ italic . }}
+{{- end }}

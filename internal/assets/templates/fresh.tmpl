@@ -1,0 +1,51 @@
+{{/* fresh — light and airy: mint and sky, thin rules, lots of room. */ -}}
+{{- define "meter" -}}
+{{- $p := float64 (trimSuffix "%" .value) -}}
+{{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
+{{ dim .label }}  {{ color (ternary "bright-yellow" "bright-cyan" (ge $p 90.0)) (repeat $n "━") }}{{ dim (repeat (sub 30 $n | int) "╌") }}  {{ printf "%.0f%%" $p }}
+{{- end -}}
+{{- $due := reminders }}
+  {{ brightCyan "▁▂▃▄▅▆▇" }}{{ brightGreen "▇▆▅▄▃▂▁" }}{{ brightCyan "▁▂▃▄▅▆▇" }}{{ brightGreen "▇▆▅▄▃▂▁" }}
+
+  {{ color "bold,bright-white" (printf "hello, %s" (clip 60 (lower .Hostname))) }}
+  {{ brightCyan .Date }}
+  {{ dim (clip 74 (printf "%s  ·  %s" (regexReplaceAll " \\(.*\\)" .OSRelease "") .Kernel)) }}
+
+  {{ brightGreen "today" }}  {{ dim (repeat 63 "─") }}
+{{- range $r := $due }}
+
+   {{ brightGreen "○" }}  {{ bold (clip 44 $r.Text) }}  {{ brightCyan (clip 22 $r.Detail) }}
+{{- with $r.Command }}
+      {{ dim (clip 68 .) }}
+{{- end }}
+{{- else }}
+
+   {{ brightGreen "●" }}  {{ bold "all clear" }} {{ dim "— enjoy your day" }}
+{{- end }}
+{{- with .DailyTask }}
+
+   {{ brightCyan "◇" }}  {{ clip 70 . }}
+{{- end }}
+{{- with .UpdatesAvailable }}
+
+   {{ brightCyan "◇" }}  {{ clip 70 . }}
+{{- end }}
+{{- with .UpdateCommand }}
+      {{ dim (clip 68 .) }}
+{{- end }}
+
+  {{ brightGreen "system" }} {{ dim (repeat 63 "─") }}
+
+   {{ template "meter" (dict "label" "memory" "value" .MemoryPercent) }}
+   {{ template "meter" (dict "label" "disk  " "value" .DiskPercent) }}
+
+   {{ dim "lan   " }}  {{ clip 60 (first (splitList ", " .PrivateIp) | toString) }}
+{{- with .PublicIp }}
+   {{ dim "wan   " }}  {{ . }}
+{{- end }}
+   {{ dim "users " }}  {{ .LoggedInUsers }}{{ with .Containers }}    {{ dim "containers" }}  {{ clip 40 . }}{{ end }}
+
+  {{ brightGreen "▔▔▔▔▔▔▔" }}{{ brightCyan "▔▔▔▔▔▔▔" }}
+{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+  {{ dim (italic .) }}
+{{- end }}

@@ -1,0 +1,35 @@
+# Tool versions and tasks for local development: `mise install`, then
+# `mise run check`.
+
+[tools]
+go = "1.27"
+golangci-lint = "2.15"
+"go:golang.org/x/tools/gopls" = "latest"
+
+[tasks.build]
+description = "Build ./motdy with version information"
+run = "./build.sh"
+
+[tasks.test]
+description = "Run the tests with the race detector and coverage"
+run = "go test -race -cover ./..."
+
+[tasks.lint]
+description = "Check formatting and run the linters"
+run = ["test -z \"$(gofmt -l .)\"", "golangci-lint run ./..."]
+
+[tasks.cross]
+description = "Compile every release target"
+run = '''
+out=$(mktemp -d)
+for goos in linux darwin; do
+  for goarch in amd64 arm64; do
+    GOOS=$goos GOARCH=$goarch ./build.sh "$out/motdy-$goos-$goarch" || exit 1
+  done
+done
+rm -r "$out"
+'''
+
+[tasks.check]
+description = "Everything to run before pushing"
+depends = ["lint", "test", "cross"]

@@ -64,7 +64,13 @@ reminders:
     command: flatpak update
     check: |
       command -v flatpak >/dev/null || exit 0
-      out=$(flatpak remote-ls --updates) || exit
+      # Cron jobs are not an active login session, so some remotes (Fedora's)
+      # are refused there. A systemd user service is allowed.
+      session=''
+      if command -v systemd-run >/dev/null && systemd-run --user --wait --collect --quiet true 2>/dev/null; then
+        session='systemd-run --user --wait --collect --quiet --pipe -p RuntimeMaxSec=60'
+      fi
+      out=$($session flatpak remote-ls --updates) || exit
       printf '%s\n' "$out" | grep -c . || true
 
   nvim-plugins:

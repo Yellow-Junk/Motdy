@@ -135,6 +135,11 @@ Each reminder has either `check` or `every`:
   `~/.local/state/motdy/reminders/` (`XDG_STATE_HOME` is ignored, because cron
   would not see it).
 
+A check run by cron is not part of your login session, so a command that works
+in a terminal can be refused there (motdy prints the command's last error
+line). Fedora's Flatpak remote is one case; the installed config runs that
+check through `systemd-run --user` for this reason.
+
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
 

@@ -89,3 +89,44 @@ func TestDefaultChecks(t *testing.T) {
 		})
 	}
 }
+
+// Cron jobs are not an active login session, so polkit refuses to read some
+// Flatpak remotes there. A systemd user service is allowed.
+func TestDefaultFlatpakCheckUsesTheUserSession(t *testing.T) {
+	check := defaultReminders(t)["flatpak-updates"].Check
+	run := func(systemdRun string) string {
+		bin := t.TempDir()
+		grep, err := exec.LookPath("grep")
+		if err != nil {
+			t.Skip("grep not available")
+		}
+		if err := os.Symlink(grep, filepath.Join(bin, "grep")); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{
+			"flatpak":     `[ "$IN_SESSION" ] && printf 'A\nB\nC\n' || printf 'A\n'`,
+			"systemd-run": systemdRun,
+		} {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("/bin/sh", "-c", check)
+		cmd.Env = []string{"PATH=" + bin}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	// Skips the options and runs the command "inside the session".
+	works := `while case "$1" in -p) shift 2;; -*) shift;; *) false;; esac; do :; done; IN_SESSION=1 exec "$@"`
+	works = strings.Replace(works, `exec "$@"`, `export IN_SESSION; [ "$1" = true ] || exec "$@"`, 1)
+	if got := run(works); got != "3" {
+		t.Errorf("with a user manager: %q, want 3", got)
+	}
+	if got := run("exit 1"); got != "1" {
+		t.Errorf("without a user manager: %q, want flatpak run directly", got)
+	}
+}

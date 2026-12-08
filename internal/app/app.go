@@ -104,6 +104,19 @@ const defaultCommandTimeout = 5 * time.Second
 // pipe to close before giving up on it.
 const pipeGrace = 500 * time.Millisecond
 
+// withStderr adds a failed command's last line of stderr to its error.
+func withStderr(err error) error {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return err
+	}
+	lines := strings.Split(strings.TrimSpace(string(exit.Stderr)), "\n")
+	if last := lines[len(lines)-1]; last != "" {
+		return fmt.Errorf("%w: %s", err, last)
+	}
+	return err
+}
+
 // shellRunner is the default Runner. Commands run via "sh -c", so pipes and
 // other shell features keep working for user-defined commands. A
 // non-positive timeout disables the deadline.
@@ -131,7 +144,7 @@ func shellRunner(timeout time.Duration) Runner {
 			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				return "", fmt.Errorf("command timed out after %s", timeout)
 			}
-			return "", err
+			return "", withStderr(err)
 		}
 		return strings.TrimSpace(string(out)), nil
 	}

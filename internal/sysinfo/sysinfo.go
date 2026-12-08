@@ -77,3 +77,9 @@ func Names() []string {
 	sort.Strings(names)
 	return names
 }
+
+// Slow reports whether resolving a built-in takes long enough that it is
+// gathered in the background rather than when a shell opens.
+func Slow(name string) bool {
+	return name == "PublicIp"
+}

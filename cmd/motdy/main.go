@@ -39,7 +39,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		_, _ = fmt.Fprint(stderr, "Usage:\n  motdy [flags]              generate the MOTD\n"+
-			"  motdy [flags] done <name>  record that you did a reminder\n\nFlags:\n")
+			"  motdy [flags] done <name>  record that you did a reminder\n"+
+			"\nLive mode (flags go before the command):\n"+
+			"  motdy [flags] refresh      gather the slow data in the background\n"+
+			"  motdy [flags] show         print the MOTD without waiting for anything\n"+
+			"  motdy [flags] status       list due reminders, for prompts and scripts\n"+
+			"\nFlags:\n")
 		fs.PrintDefaults()
 	}
 
@@ -54,7 +59,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	installConfig := fs.String("install-config", "~/.config/motdy/config.yaml", "Path to install the default config")
 	installTemplate := fs.String("install-template", "~/.config/motdy/template.tmpl", "Path to install the default template")
 	installSchedule := fs.String("schedule", "@hourly", "Cron schedule expression for motdy")
-	installMode := fs.String("mode", "", "How motdy runs after install: cron, shell, cron-shell or none (empty = ask)")
+	installMode := fs.String("mode", "", "How motdy runs after install: live, cron, shell, cron-shell or none (empty = ask)")
 	force := fs.Bool("force", false, "Force overwrite of existing files during installation")
 	version := fs.Bool("version", false, "Print version information and exit")
 
@@ -97,8 +102,15 @@ func run(args []string, stdout, stderr io.Writer) error {
 
 // runCommand handles the positional arguments.
 func runCommand(options app.Options, args []string, stdout io.Writer) error {
+	live := map[string]func(app.Options) error{"refresh": app.Refresh, "show": app.Show, "status": app.Status}
+	if run, ok := live[args[0]]; ok {
+		if len(args) > 1 {
+			return fmt.Errorf("%s takes no arguments (flags go before the command)", args[0])
+		}
+		return run(options)
+	}
 	if args[0] != "done" {
-		return fmt.Errorf("unknown command %q (the only command is: done <name>)", args[0])
+		return fmt.Errorf("unknown command %q (use done, refresh, show or status)", args[0])
 	}
 	if err := app.Done(options, args[1:]...); err != nil {
 		return err

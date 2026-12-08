@@ -69,6 +69,9 @@ type Options struct {
 	// StateDir holds the "motdy done" records. Defaults to
 	// ~/.local/state/motdy/reminders.
 	StateDir string
+	// SnapshotDir holds what "motdy refresh" gathered. Defaults to
+	// ~/.local/state/motdy.
+	SnapshotDir string
 	// Variables is the built-in variable registry. Defaults to
 	// sysinfo.Variables; tests may substitute fakes.
 	Variables map[string]sysinfo.Variable
@@ -175,10 +178,7 @@ func Run(o Options) error {
 		return err
 	}
 
-	timeout := o.durationSetting(o.CommandTimeout, "MOTDY_COMMAND_TIMEOUT", cfg.CommandTimeout, defaultCommandTimeout)
-	if o.Runner == nil {
-		o.Runner = shellRunner(timeout)
-	}
+	o.defaultRunner(cfg)
 
 	intervals := o.intervalReminders(cfg)
 
@@ -210,21 +210,9 @@ func Run(o Options) error {
 	wg.Wait()
 	due := sortItems(append(intervals, checks...))
 
-	listed := false
-	tmpl.Funcs(template.FuncMap{"reminders": func() []reminder.Item {
-		listed = true
-		return due
-	}})
-
 	var rendered bytes.Buffer
-	if err := render.Execute(tmpl, &rendered, vars); err != nil {
+	if err := writeMOTD(&rendered, tmpl, vars, due, colorsEnabled); err != nil {
 		return err
-	}
-	if !listed && len(due) > 0 {
-		if b := rendered.Bytes(); len(b) > 0 && b[len(b)-1] != '\n' {
-			rendered.WriteByte('\n')
-		}
-		rendered.WriteString(formatReminders(due, colorsEnabled))
 	}
 
 	if cachePath != "" {
@@ -233,6 +221,34 @@ func Run(o Options) error {
 		}
 	}
 	return o.writeOutput(outputPath, rendered.Bytes())
+}
+
+// writeMOTD renders the template, adding the due reminders at the end unless
+// the template lists them itself.
+func writeMOTD(rendered *bytes.Buffer, tmpl *template.Template, vars map[string]string, due []reminder.Item, colorsEnabled bool) error {
+	listed := false
+	tmpl.Funcs(template.FuncMap{"reminders": func() []reminder.Item {
+		listed = true
+		return due
+	}})
+	if err := render.Execute(tmpl, rendered, vars); err != nil {
+		return err
+	}
+	if !listed && len(due) > 0 {
+		if b := rendered.Bytes(); len(b) > 0 && b[len(b)-1] != '\n' {
+			rendered.WriteByte('\n')
+		}
+		rendered.WriteString(formatReminders(due, colorsEnabled))
+	}
+	return nil
+}
+
+// defaultRunner sets up the shell runner with the resolved timeout.
+func (o *Options) defaultRunner(cfg *config.Config) {
+	timeout := o.durationSetting(o.CommandTimeout, "MOTDY_COMMAND_TIMEOUT", cfg.CommandTimeout, defaultCommandTimeout)
+	if o.Runner == nil {
+		o.Runner = shellRunner(timeout)
+	}
 }
 
 // durationSetting resolves a duration: explicit option > env var > config

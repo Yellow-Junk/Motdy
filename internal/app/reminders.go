@@ -92,13 +92,25 @@ func ago(age time.Duration) string {
 	}
 }
 
-// checkReminders runs every "check" command in parallel. A reminder is due
-// when its command prints something other than "0", or fails.
+// checkReminders returns the due "check" reminders.
 func (o *Options) checkReminders(cfg *config.Config) []reminder.Item {
+	var due []reminder.Item
+	for name, detail := range o.runChecks(cfg) {
+		if detail != "" {
+			due = append(due, item(name, cfg.Reminders[name], detail))
+		}
+	}
+	return due
+}
+
+// runChecks runs every "check" command in parallel and returns what to show
+// for each: empty when the command prints nothing or "0", "check failed" when
+// it fails.
+func (o *Options) runChecks(cfg *config.Config) map[string]string {
 	var (
-		due []reminder.Item
-		mu  sync.Mutex
-		wg  sync.WaitGroup
+		details = make(map[string]string)
+		mu      sync.Mutex
+		wg      sync.WaitGroup
 	)
 	for name, r := range cfg.Reminders {
 		if r.Check == "" || r.Every != "" {
@@ -113,16 +125,16 @@ func (o *Options) checkReminders(cfg *config.Config) []reminder.Item {
 			case err != nil:
 				o.warnf("check for reminder %q failed: %v", name, err)
 				detail = "check failed"
-			case detail == "" || detail == "0":
-				return
+			case detail == "0":
+				detail = ""
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			due = append(due, item(name, r, detail))
+			details[name] = detail
 		}()
 	}
 	wg.Wait()
-	return due
+	return details
 }
 
 func sortItems(items []reminder.Item) []reminder.Item {
@@ -143,6 +155,17 @@ func formatReminders(items []reminder.Item, colorsEnabled bool) string {
 		b.WriteString("\n")
 	}
 	return b.String()
+}
+
+// liveSince reports whether live mode has taken over from the MOTD file: there
+// is a snapshot, and the file was not written after it.
+func (o *Options) liveSince(output string) bool {
+	s, found := o.loadSnapshot()
+	if !found {
+		return false
+	}
+	info, err := os.Stat(output)
+	return err != nil || !info.ModTime().After(s.Taken)
 }
 
 // Done records that the named interval reminders were just done and refreshes
@@ -178,7 +201,7 @@ func Done(o Options, names ...string) error {
 		}
 	}
 
-	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" {
+	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" && !o.liveSince(output) {
 		if err := Run(o); err != nil {
 			o.warnf("marked done, but could not refresh the MOTD: %v", err)
 		}

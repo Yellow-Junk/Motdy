@@ -103,3 +103,13 @@ func TestBrutalistTheme_NoStaleValues(t *testing.T) {
 		}
 	}
 }
+
+// Variables other themes show must not disappear on switching.
+func TestBrutalistTheme_UpdateVariables(t *testing.T) {
+	out := brutalist(t, "variables:\n  UpdatesAvailable: \"7 pending\"\n  UpdateCommand: sudo upgrade\n  DailyTask: water the plants\n")
+	for _, want := range []string{"7 pending", "sudo upgrade", "water the plants"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}

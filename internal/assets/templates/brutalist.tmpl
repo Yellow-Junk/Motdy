@@ -28,6 +28,9 @@ out values that go stale between hourly runs. */ -}}
 
  {{ yellow "██" }} {{ bold (clip 72 .) }}
 {{- end }}
+{{- with .UpdatesAvailable }}
+ {{ yellow "██" }} {{ bold "Updates:" }} {{ clip 64 . }}
+{{- end }}
 {{- with .UpdateCommand }}
  {{ yellow "▀▀" }}     {{ dim (printf "▸ %s" (clip 66 .)) }}
 {{- end }}

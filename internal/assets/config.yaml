@@ -54,8 +54,9 @@ reminders:
     command: sudo apt upgrade
     check: |
       command -v apt-get >/dev/null || exit 0
-      out=$(apt-get -s upgrade) || exit
-      printf '%s\n' "$out" | grep -c '^Inst ' || true
+      out=$(apt-get -s --with-new-pkgs upgrade) || exit
+      # Upgrades show the old version in brackets; new dependencies do not.
+      printf '%s\n' "$out" | grep -c '^Inst [^ ]* \[' || true
 
   flatpak-updates:
     text: Flatpak updates

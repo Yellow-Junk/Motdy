@@ -2,6 +2,7 @@ package install
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,7 +31,7 @@ func TestCronShellMode(t *testing.T) {
 	if !cronEntryIn(s.read(t, s.crontab), bin) {
 		t.Error("no cron job")
 	}
-	show := "case $- in *i*) cat " + filepath.Join(s.home, ".motdy.txt") + " 2>/dev/null ;; esac"
+	show := "case $- in *i*) cat " + filepath.Join(s.home, ".motdy.txt") + " 2>/dev/null ;; esac # shows output of " + bin
 	if got := s.read(t, rc); got != "export A=1\n\n"+rcMarker+"\n"+show+"\n" {
 		t.Errorf("rc = %q", got)
 	}
@@ -104,5 +105,48 @@ func TestDefaultRenderWritesTheOutputFile(t *testing.T) {
 	o.withDefaults()
 	if err := o.Render(cfg); err != nil || s.read(t, out) != "hi" {
 		t.Errorf("Render: %v", err)
+	}
+}
+
+// A relative output would be a different file for cron (run from $HOME) than
+// for the installer.
+func TestCronShellMode_RelativeOutput(t *testing.T) {
+	s := newSandbox(t)
+	write(t, filepath.Join(s.home, "cfg", "config.yaml"), "output: motd.txt\n")
+	if err := Run(s.options("cron-shell", "n\nn\n")); err == nil {
+		t.Error("expected an error for a relative output")
+	}
+	if _, err := os.Stat(s.crontab); err == nil {
+		t.Error("nothing may be scheduled")
+	}
+}
+
+// A hand-written job may write elsewhere, so the shell must not be pointed at
+// a file nothing refreshes.
+func TestCronShellMode_HandWrittenJob(t *testing.T) {
+	s := newSandbox(t)
+	bin := filepath.Join(s.home, "bin", "motdy")
+	write(t, s.crontab, "@daily "+bin+" -output /elsewhere\n")
+	o := s.options("cron-shell", "")
+	o.Render = func(string) error { t.Error("nothing should be rendered"); return nil }
+	if err := Run(o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(s.home, ".bashrc")); err == nil {
+		t.Error("a shell entry was added")
+	}
+	if !strings.Contains(s.out.String(), "No shell entry added") {
+		t.Errorf("output = %s", s.out.String())
+	}
+}
+
+func TestShowEntryBelongsToItsBinary(t *testing.T) {
+	rc := filepath.Join(t.TempDir(), "rc")
+	write(t, rc, rcMarker+"\ncat /a.txt 2>/dev/null # shows output of /opt/a/motdy\n")
+	if shellEntryExists(rc, "/opt/b/motdy") {
+		t.Error("another installation's entry was claimed")
+	}
+	if !shellEntryExists(rc, "/opt/a/motdy") {
+		t.Error("own entry not recognised")
 	}
 }

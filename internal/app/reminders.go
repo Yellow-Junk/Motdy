@@ -15,17 +15,15 @@ import (
 	"motdy/internal/reminder"
 )
 
-// defaultStateDir is where "motdy done" records are kept, per user.
+// defaultStateDir is where "motdy done" records are kept, per user. It
+// deliberately ignores XDG_STATE_HOME: cron does not see variables exported by
+// the shell, and would bring finished reminders back.
 func defaultStateDir() (string, error) {
-	base := os.Getenv("XDG_STATE_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("resolve state directory: %w", err)
-		}
-		base = filepath.Join(home, ".local", "state")
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve state directory: %w", err)
 	}
-	return filepath.Join(base, "motdy", "reminders"), nil
+	return filepath.Join(home, ".local", "state", "motdy", "reminders"), nil
 }
 
 func (o *Options) state() (reminder.State, error) {

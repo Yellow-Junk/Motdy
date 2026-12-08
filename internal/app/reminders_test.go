@@ -211,11 +211,9 @@ func TestDone_Output(t *testing.T) {
 }
 
 func TestStateDir(t *testing.T) {
+	// Cron does not see variables exported by the shell, so honouring them
+	// would make "done" and the scheduled run disagree.
 	t.Setenv("XDG_STATE_HOME", "/state")
-	if got, err := defaultStateDir(); err != nil || got != "/state/motdy/reminders" {
-		t.Errorf("XDG: %q, %v", got, err)
-	}
-	t.Setenv("XDG_STATE_HOME", "")
 	t.Setenv("HOME", "/home/u")
 	if got, err := defaultStateDir(); err != nil || got != "/home/u/.local/state/motdy/reminders" {
 		t.Errorf("home: %q, %v", got, err)

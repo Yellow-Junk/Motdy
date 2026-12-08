@@ -67,7 +67,7 @@ type Options struct {
 	// config cache_file / <user-cache-dir>/motdy/motd.
 	CacheFile string
 	// StateDir holds the "motdy done" records. Defaults to
-	// $XDG_STATE_HOME/motdy/reminders.
+	// ~/.local/state/motdy/reminders.
 	StateDir string
 	// Variables is the built-in variable registry. Defaults to
 	// sysinfo.Variables; tests may substitute fakes.

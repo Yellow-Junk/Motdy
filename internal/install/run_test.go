@@ -149,7 +149,7 @@ func TestSetupCronJob_ReplacesOldInstallAndKeepsCustom(t *testing.T) {
 
 	// The 0.3.0 installer wrote -template and pointed at config.json.
 	write(t, s.crontab, "@daily "+bin+" -config /old/config.json -template /old/t.txt\n")
-	if err := setupCronJob(&s.out, bin, "/new/config.yaml", "@hourly"); err != nil {
+	if _, err := setupCronJob(&s.out, bin, "/new/config.yaml", "@hourly"); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.read(t, s.crontab); got != rcMarker+"\n@hourly /opt/motdy -config /new/config.yaml\n" {
@@ -157,7 +157,7 @@ func TestSetupCronJob_ReplacesOldInstallAndKeepsCustom(t *testing.T) {
 	}
 
 	// A marked job is replaced; a hand-written -config job is not.
-	if err := setupCronJob(&s.out, bin, "/newer/config.yaml", "@daily"); err != nil {
+	if _, err := setupCronJob(&s.out, bin, "/newer/config.yaml", "@daily"); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.read(t, s.crontab); got != rcMarker+"\n@daily /opt/motdy -config /newer/config.yaml\n" {
@@ -166,7 +166,7 @@ func TestSetupCronJob_ReplacesOldInstallAndKeepsCustom(t *testing.T) {
 
 	custom := "*/5 * * * * " + bin + " -config /mine.yaml -output /tmp/m\n"
 	write(t, s.crontab, custom)
-	if err := setupCronJob(&s.out, bin, "/new/config.yaml", "@hourly"); err != nil {
+	if _, err := setupCronJob(&s.out, bin, "/new/config.yaml", "@hourly"); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.read(t, s.crontab); got != custom {
@@ -178,7 +178,7 @@ func TestCron_QuotingAndMatching(t *testing.T) {
 	s := newSandbox(t)
 	bin := "/my apps/100%/motdy"
 	for range 2 {
-		if err := setupCronJob(&s.out, bin, "/a b/c.yaml", "@hourly"); err != nil {
+		if _, err := setupCronJob(&s.out, bin, "/a b/c.yaml", "@hourly"); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -44,7 +44,10 @@ func TestDefaultChecks(t *testing.T) {
 	tools := map[string]struct{ tool, updates, none string }{
 		"dnf-updates": {"dnf",
 			"printf 'a.x86_64 1.0 updates\\nb.noarch 2.0 updates\\nObsoleting packages\\nc.noarch 1 fedora\\n'; exit 100", "exit 0"},
-		"apt-updates":     {"apt-get", "printf 'Reading...\\nInst a\\nInst b\\nConf a\\n'", "echo 'Reading...'"},
+		"apt-updates": {"apt-get",
+			// Upgrades needing new dependencies only show with --with-new-pkgs,
+			// and those dependencies are not upgrades.
+			"case \"$*\" in *--with-new-pkgs*) printf 'Reading...\\nInst a [1] (2)\\nInst newdep (1)\\nInst b [1] (2)\\nConf a\\n';; esac", "echo 'Reading...'"},
 		"flatpak-updates": {"flatpak", "printf 'A\\nB\\n'", "exit 0"},
 	}
 	for name, tt := range tools {

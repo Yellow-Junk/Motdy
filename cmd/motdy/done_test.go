@@ -10,7 +10,7 @@ import (
 
 func TestDoneCommand(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", dir)
+	t.Setenv("HOME", dir)
 	cfg := filepath.Join(dir, "config.yaml")
 	content := "template: minimal\noutput: \"-\"\nreminders:\n  nvim:\n    every: 14d\n"
 	if err := os.WriteFile(cfg, []byte(content), 0o644); err != nil {
@@ -25,7 +25,7 @@ func TestDoneCommand(t *testing.T) {
 	if code, out, errOut := run("done", "nvim"); code != 0 || out != "Marked done: nvim\n" {
 		t.Errorf("done = %d, %q, %q", code, out, errOut)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "motdy", "reminders", "nvim")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, ".local", "state", "motdy", "reminders", "nvim")); err != nil {
 		t.Errorf("no record written: %v", err)
 	}
 	for _, args := range [][]string{{"done"}, {"done", "nope"}, {"bogus"}} {

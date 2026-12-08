@@ -129,7 +129,8 @@ Each reminder has either `check` or `every`:
   (`out=$(tool) || exit`) as the installed config does.
 - **`every`** is due until you run `motdy done nvim-plugins`, and again after
   the interval. `done` also refreshes the MOTD file. Records are per user, in
-  `~/.local/state/motdy/reminders/`.
+  `~/.local/state/motdy/reminders/` (`XDG_STATE_HOME` is ignored, because cron
+  would not see it).
 
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
@@ -297,7 +298,8 @@ motdy -output -
 `motdy -install` asks which you prefer (`-mode cron|shell|cron-shell|none` skips the
 prompt), detects existing cron jobs and shell entries, and offers to remove
 whichever one you didn't pick — so switching between the two is a single
-re-run of the installer. Bash login shells (the macOS default for bash) only
+re-run of the installer. `cron-shell` mode needs an absolute or `~/` `output`;
+reinstall after changing it, since the shell entry names the file. Bash login shells (the macOS default for bash) only
 see the entry if your profile sources `~/.bashrc`.
 
 Every run resolves all variables fresh — there is no stale background state.

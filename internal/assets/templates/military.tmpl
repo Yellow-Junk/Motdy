@@ -1,8 +1,12 @@
 {{/* military — field briefing: hazard tape, stencil caps, olive greens. */ -}}
 {{- define "meter" -}}
+{{- if not .value -}}
+{{ bold .label }} {{ dim "n/a" }}
+{{- else -}}
 {{- $p := float64 (trimSuffix "%" .value) -}}
 {{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
 {{ bold .label }} {{ green "[" }}{{ color (ternary "bright-red" "green" (ge $p 90.0)) (repeat $n "■") }}{{ dim (repeat (sub 30 $n | int) "·") }}{{ green "]" }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
 {{- end -}}
 {{- define "head" -}}
 {{ color "bg-green,bold,black" (printf " %s " .) }}{{ green (repeat (sub 76 (len .) | int) "═") }}

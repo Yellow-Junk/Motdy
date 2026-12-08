@@ -1,8 +1,12 @@
 {{/* fresh — light and airy: mint and sky, thin rules, lots of room. */ -}}
 {{- define "meter" -}}
+{{- if not .value -}}
+{{ dim .label }}   {{ dim "n/a" }}
+{{- else -}}
 {{- $p := float64 (trimSuffix "%" .value) -}}
 {{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
 {{ dim .label }}  {{ color (ternary "bright-yellow" "bright-cyan" (ge $p 90.0)) (repeat $n "━") }}{{ dim (repeat (sub 30 $n | int) "╌") }}  {{ printf "%.0f%%" $p }}
+{{- end -}}
 {{- end -}}
 {{- $due := reminders }}
   {{ brightCyan "▁▂▃▄▅▆▇" }}{{ brightGreen "▇▆▅▄▃▂▁" }}{{ brightCyan "▁▂▃▄▅▆▇" }}{{ brightGreen "▇▆▅▄▃▂▁" }}

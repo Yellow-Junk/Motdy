@@ -1,8 +1,12 @@
 {{/* monkeypark — jungle canopy, one resident, and a lot of bananas. */ -}}
 {{- define "meter" -}}
+{{- if not .value -}}
+{{ brightGreen .label }} {{ dim "n/a" }}
+{{- else -}}
 {{- $p := float64 (trimSuffix "%" .value) -}}
 {{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
 {{ brightGreen .label }} {{ color (ternary "bright-red" "bright-yellow" (ge $p 90.0)) (repeat $n "▓") }}{{ dim (repeat (sub 30 $n | int) "░") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
 {{- end -}}
 {{- $due := reminders }}
 {{ green (repeat 13 "▓▓▒▒░ ") }}

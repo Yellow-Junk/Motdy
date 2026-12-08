@@ -1,8 +1,12 @@
 {{/* cyberpunk — night city: neon skyline, magenta and cyan on dark. */ -}}
 {{- define "meter" -}}
+{{- if not .value -}}
+{{ brightCyan .label }} {{ dim "n/a" }}
+{{- else -}}
 {{- $p := float64 (trimSuffix "%" .value) -}}
 {{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
 {{ brightCyan .label }} {{ color (ternary "bright-yellow" "bright-magenta" (ge $p 90.0)) (repeat $n "▰") }}{{ dim (repeat (sub 30 $n | int) "▱") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
 {{- end -}}
 {{- $due := reminders }}
 {{ magenta "                 ▄▄          ▄             ▗▄▖                  ▄▄▄" }}

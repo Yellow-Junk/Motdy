@@ -139,3 +139,16 @@ func TestThemes_NoStaleValues(t *testing.T) {
 		}
 	}
 }
+
+// A failed lookup yields an empty value, which must not read as 0% used.
+func TestThemes_UnknownUsage(t *testing.T) {
+	for theme := range themes {
+		t.Run(theme, func(t *testing.T) {
+			out := renderTheme(t, theme, "variables:\n  MemoryPercent: \"\"\n  DiskPercent: \"0%\"\n")
+			wantAll(t, out, "n/a", "0%")
+			if n := strings.Count(out, "0%"); n != 1 {
+				t.Errorf("want only the disk at 0%%, found %d:\n%s", n, out)
+			}
+		})
+	}
+}

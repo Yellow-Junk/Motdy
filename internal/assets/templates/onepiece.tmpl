@@ -1,8 +1,12 @@
 {{/* onepiece — fan theme: straw hat jolly roger, bounty board, open sea. */ -}}
 {{- define "meter" -}}
+{{- if not .value -}}
+{{ bold .label }} {{ dim "n/a" }}
+{{- else -}}
 {{- $p := float64 (trimSuffix "%" .value) -}}
 {{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
 {{ bold .label }} {{ color (ternary "bright-red" "bright-blue" (ge $p 90.0)) (repeat $n "█") }}{{ dim (repeat (sub 30 $n | int) "░") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
 {{- end -}}
 {{- define "head" -}}
 {{ color "bg-red,bold,bright-white" (printf "  %s  " .) }}{{ red "▶" }} {{ yellow (repeat (sub 72 (len .) | int) "═") }}

@@ -2,10 +2,14 @@
 edges. Block elements only, so shapes line up in any monospace font. It leaves
 out values that go stale between hourly runs. */ -}}
 {{- define "meter" -}}
+{{- if not .value -}}
+{{ color "bg-white,bold,black" .label }} {{ dim "n/a" }}
+{{- else -}}
 {{- $p := float64 (trimSuffix "%" .value) -}}
 {{- $n := min (int (round (divf (mulf $p 30) 100) 0)) 30 | int -}}
 {{- $fill := ternary "bright-yellow" "red" (ge $p 90.0) -}}
 {{ color "bg-white,bold,black" .label }} {{ color $fill (repeat $n "█") }}{{ dim (repeat (sub 30 $n | int) "░") }} {{ bold (printf "%4s" (printf "%.0f%%" $p)) }}
+{{- end -}}
 {{- end -}}
 {{- $due := reminders }}
 {{ color "bg-red,bold,bright-white" (printf "  %-43s" (clip 41 (upper .Hostname))) }}{{ red "▙" }}              {{ yellow "████████" }}

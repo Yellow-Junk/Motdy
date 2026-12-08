@@ -130,3 +130,35 @@ func TestDefaultFlatpakCheckUsesTheUserSession(t *testing.T) {
 		t.Errorf("without a user manager: %q, want flatpak run directly", got)
 	}
 }
+
+// A user service does not inherit the caller's environment, so variables that
+// relocate the Flatpak installation have to be passed on.
+func TestDefaultFlatpakCheckForwardsLocationVariables(t *testing.T) {
+	check := defaultReminders(t)["flatpak-updates"].Check
+	bin := t.TempDir()
+	grep, err := exec.LookPath("grep")
+	if err != nil {
+		t.Skip("grep not available")
+	}
+	if err := os.Symlink(grep, filepath.Join(bin, "grep")); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"flatpak": `[ "$FLATPAK_USER_DIR" = "/my apps" ] && [ "$XDG_DATA_HOME" = /data ] && printf 'A\nB\n' || exit 0`,
+		// Like a service: only variables named with --setenv survive.
+		"systemd-run": `keep=' '
+while :; do case "$1" in --setenv=*) keep="$keep${1#--setenv=} "; shift;; -p) shift 2;; -*) shift;; *) break;; esac; done
+for v in FLATPAK_USER_DIR XDG_DATA_HOME; do case "$keep" in *" $v "*) ;; *) unset $v;; esac; done
+[ "$1" = true ] || exec "$@"`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", check)
+	cmd.Env = []string{"PATH=" + bin, "FLATPAK_USER_DIR=/my apps", "XDG_DATA_HOME=/data"}
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) != "2" {
+		t.Errorf("got %q, %v; want 2", out, err)
+	}
+}

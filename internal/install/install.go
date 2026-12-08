@@ -1,6 +1,6 @@
 // Package install implements motdy's self-installer: it copies the binary,
 // writes the default configuration and template, and wires up how motdy runs
-// — either a cron job or a shell startup entry.
+// — a refresh timer, a cron job and/or a shell startup entry.
 package install
 
 import (
@@ -28,7 +28,8 @@ type Options struct {
 	TemplatePath string
 	// Schedule is the cron schedule expression, used in cron mode.
 	Schedule string
-	// Mode selects how motdy runs: "cron", "shell" or "none".
+	// Mode selects how motdy runs: "live", "cron", "shell", "cron-shell"
+	// or "none".
 	// Empty means the user is asked interactively.
 	Mode  string
 	Force bool
@@ -41,6 +42,9 @@ type Options struct {
 	// Render generates the MOTD once, so cron-shell mode has a file to show
 	// before the first cron run. Defaults to a normal motdy run.
 	Render func(configPath string) error
+	// Refresh gathers the slow data once, so live mode has it before the
+	// first timer run. Defaults to "motdy refresh".
+	Refresh func(configPath string) error
 }
 
 func (o *Options) withDefaults() {
@@ -53,6 +57,11 @@ func (o *Options) withDefaults() {
 	if o.Render == nil {
 		o.Render = func(configPath string) error {
 			return app.Run(app.Options{ConfigPath: configPath, Stdout: o.Stdout})
+		}
+	}
+	if o.Refresh == nil {
+		o.Refresh = func(configPath string) error {
+			return app.Refresh(app.Options{ConfigPath: configPath})
 		}
 	}
 }
@@ -111,7 +120,7 @@ func Run(o Options) error {
 	// Validate before touching anything on disk.
 	if o.Mode != "" {
 		if _, ok := parseMode(o.Mode); !ok {
-			return fmt.Errorf("unknown -mode %q (use cron, shell, cron-shell or none)", o.Mode)
+			return fmt.Errorf("unknown -mode %q (use live, cron, shell, cron-shell or none)", o.Mode)
 		}
 	}
 	if format, err := config.FormatForPath(o.ConfigPath); err != nil || format != config.FormatYAML {
@@ -168,6 +177,7 @@ const (
 	modeShell                    // prints the MOTD on every interactive shell
 	modeNone                     // no integration
 	modeCronShell                // cron writes the file, new shells print it
+	modeLive                     // background refresh, shells show live values
 )
 
 // parseMode maps a -mode value to a run mode.
@@ -181,6 +191,8 @@ func parseMode(mode string) (runMode, bool) {
 		return modeNone, true
 	case "cron-shell":
 		return modeCronShell, true
+	case "live":
+		return modeLive, true
 	}
 	return modeCron, false
 }
@@ -197,7 +209,8 @@ func (o *Options) selectMode() runMode {
 	o.println("  [1] Cron job   — regenerate the output file on a schedule")
 	o.println("  [2] Shell rc   — print the MOTD every time you open a shell")
 	o.println("  [3] None       — run motdy manually")
-	o.println("  [4] Both       — cron updates the file, new shells print it (instant, best with update checks)")
+	o.println("  [4] Both       — cron updates the file, new shells print it (a copy up to an hour old)")
+	o.println("  [5] Live       — checks run in the background, new shells show current values (recommended)")
 	switch o.prompt("Choice [1]: ") {
 	case "2", "shell", "s", "rc":
 		return modeShell
@@ -205,6 +218,8 @@ func (o *Options) selectMode() runMode {
 		return modeNone
 	case "4", "both", "cron-shell":
 		return modeCronShell
+	case "5", "live", "l":
+		return modeLive
 	default:
 		return modeCron
 	}
@@ -232,9 +247,14 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 				o.printf("Could not remove shell entry: %v\n", err)
 			}
 		}
+		o.offerTimerRemoval(binPath)
+		o.recordLive(configPath, false)
 
 	case modeCronShell:
 		return o.setupCronShell(binPath, configPath, rcPath, rcErr)
+
+	case modeLive:
+		return o.setupLive(binPath, configPath, rcPath, rcErr)
 
 	case modeShell:
 		command := fmt.Sprintf("%s -config %s -output -", shellQuote(binPath), shellQuote(configPath))
@@ -260,9 +280,11 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 				o.printf("Could not remove cron job: %v\n", err)
 			}
 		}
+		o.offerTimerRemoval(binPath)
+		o.recordLive(configPath, false)
 
 	case modeNone:
-		if cronExists || rcExists {
+		if cronExists || rcExists || timerExists(binPath) {
 			o.println("Note: existing motdy integrations were left untouched.")
 		}
 	}
@@ -313,6 +335,8 @@ func (o *Options) setupCronShell(binPath, configPath, rcPath string, rcErr error
 		return fmt.Errorf("failed to update %s: %w", rcPath, err)
 	}
 	o.printf("New shells will show %s (%s)\n", output, rcPath)
+	o.offerTimerRemoval(binPath)
+	o.recordLive(configPath, false)
 	return nil
 }
 
@@ -543,10 +567,13 @@ var legacyArgs = regexp.MustCompile(`^-config \S+ -template \S+$`)
 // setupCronJob registers a cron entry for motdy. An entry from an earlier
 // install is replaced, so a changed schedule or config path takes effect;
 // hand-written entries are left alone, in which case it reports false.
-func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) (bool, error) {
+func setupCronJob(stdout io.Writer, binPath, configPath, schedule string, subcommand ...string) (bool, error) {
 	// No -template: the config file decides, so editing it takes effect.
 	cronLine := fmt.Sprintf("%s %s -config %s", schedule,
 		cronEscape(shellQuote(binPath)), cronEscape(shellQuote(configPath)))
+	for _, word := range subcommand {
+		cronLine += " " + word
+	}
 
 	current, err := currentCron()
 	if err != nil {

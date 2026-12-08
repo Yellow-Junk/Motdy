@@ -11,6 +11,7 @@ It's nothing special, there are probably easier and handier ways to do this but 
 - **Built-in variables**: Hostname, IPs, OS release, kernel, uptime, load, memory, disk, logged-in users and more — all collected natively (no command-line calls, no `awk`/`grep`/`free`/`df` pipelines). Run `motdy -list` to see them all.
 - **Lazy evaluation**: built-ins are only resolved when your template actually references them, so e.g. the public IP is not fetched unless used.
 - **Reminders**: updates and chores listed only when they need doing.
+- **Live mode**: slow checks run in the background; opening a shell takes milliseconds and shows current values.
 - **Extensible**: map any shell command's output to a template variable via `commands`, `weekday_commands` and `dynamic_commands`.
 - **Templating engine**: Go's `text/template` with the full [Sprig](https://masterminds.github.io/sprig/) function set plus ANSI color helpers.
 - **Colors**: style output easily with `{{ red .Var }}`, `{{ bold .Var }}`, `{{ color "bold,cyan" .Var }}`, etc. Respects `NO_COLOR`.
@@ -42,7 +43,7 @@ By default, the installer will:
 1. Copy the binary to `~/.local/bin/motdy`
 2. Create a default config at `~/.config/motdy/config.yaml`
 3. Create a default template at `~/.config/motdy/template.tmpl`
-4. Ask how motdy should run: an `@hourly` cron job (the default), your shell startup file, both (`cron-shell`: cron updates the file and new shells print it), or neither
+4. Ask how motdy should run: an `@hourly` cron job (the default), your shell startup file, both (`cron-shell`: cron updates the file and new shells print it), [live mode](#live-mode), or neither
 
 Upgrading from 0.3.0: existing JSON configs and templates keep working. Re-running
 the installer writes the new `config.yaml` and `template.tmpl` and repoints the
@@ -142,6 +143,30 @@ check through `systemd-run --user` for this reason.
 
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
+
+### Live mode
+
+```bash
+motdy refresh   # run commands, checks and the public IP lookup; save the results
+motdy show      # print the MOTD from those results plus current values
+motdy status    # one "name<TAB>detail" line per due reminder, for prompts
+```
+
+Install it with `motdy -install -mode live`. A systemd **user** timer
+(`motdy-refresh.timer`, every 15 minutes) runs `refresh`, and new shells run
+`show`; without systemd, a cron job on `-schedule` does the refreshing. Nothing
+runs as root.
+
+`show` and `status` never run a command. What they cannot know is listed rather
+than hidden: a new or edited check reads "not checked yet", and results older
+than a day add a "Background refresh" reminder. The public IP is only looked
+up when the configured template uses it, so previewing another template with
+`-template` may leave it blank. Results are kept per
+configuration file in `~/.local/state/motdy/`, readable only by you.
+
+Templates using `{{ .Time }}`, `{{ .Uptime }}` or `{{ .LoadAvg }}` are accurate
+here, since those are read when the shell opens. As with cron, a timer has a
+short `PATH`: use full paths for tools outside `/usr/bin`.
 
 #### Dynamic commands
 
@@ -269,6 +294,7 @@ motdy                          # generate the MOTD using the resolved config
 motdy -output -                # render to stdout (great for previewing)
 motdy -list                    # list built-in template variables
 motdy done <name>              # record that you did a reminder
+motdy refresh | show | status  # live mode
 motdy -version                 # print version info
 ```
 
@@ -285,7 +311,7 @@ motdy -version                 # print version info
 | - | `MOTDY_CACHE_FILE` | `<user-cache-dir>/motdy/motd` | Cache location (`cache_file` in config). |
 | `-list` | - | `false` | List built-in template variables and exit. |
 | `-install` | - | `false` | Install binary, default config and template; asks how motdy should run. |
-| `-mode` | - | (ask) | Skip the install prompt: `cron`, `shell`, `cron-shell` or `none`. |
+| `-mode` | - | (ask) | Skip the install prompt: `live`, `cron`, `shell`, `cron-shell` or `none`. |
 | `-install-bin` | - | `~/.local/bin/motdy` | Where to install the binary. |
 | `-install-config` | - | `~/.config/motdy/config.yaml` | Where to install the default config. |
 | `-install-template` | - | `~/.config/motdy/template.tmpl` | Where to install the default template. |
@@ -308,7 +334,7 @@ Or generate it every time you open a shell:
 motdy -output -
 ```
 
-`motdy -install` asks which you prefer (`-mode cron|shell|cron-shell|none` skips the
+`motdy -install` asks which you prefer (`-mode live|cron|shell|cron-shell|none` skips the
 prompt), detects existing cron jobs and shell entries, and offers to remove
 whichever one you didn't pick — so switching between the two is a single
 re-run of the installer. `cron-shell` mode needs an absolute or `~/` `output`;

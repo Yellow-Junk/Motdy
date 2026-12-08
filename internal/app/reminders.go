@@ -190,7 +190,7 @@ func Done(o Options, names ...string) error {
 		}
 	}
 
-	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" && !o.isLive() {
+	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" && (o.OutputPath != "" || !o.isLive()) {
 		if err := Run(o); err != nil {
 			o.warnf("marked done, but could not refresh the MOTD: %v", err)
 		}

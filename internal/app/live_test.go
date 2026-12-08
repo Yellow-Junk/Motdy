@@ -545,3 +545,20 @@ func TestShowReportsAStalePublicIP(t *testing.T) {
 		t.Errorf("status: %q, %v", e.out.String(), err)
 	}
 }
+
+// Naming a file asks for that file, live mode or not.
+func TestDoneRewritesAnExplicitOutput(t *testing.T) {
+	e := newLiveEnv(t, listing, "reminders:\n  nvim:\n    every: 14d\n")
+	if err := SetLive(e.options(), true); err != nil {
+		t.Fatal(err)
+	}
+	named := filepath.Join(e.dir, "named")
+	o := e.options()
+	o.OutputPath = named
+	if err := Done(o, "nvim"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(named); err != nil || string(data) != "ALL DONE" {
+		t.Errorf("named file = %q, %v", data, err)
+	}
+}

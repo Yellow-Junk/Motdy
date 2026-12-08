@@ -89,3 +89,76 @@ func TestDefaultChecks(t *testing.T) {
 		})
 	}
 }
+
+// Cron jobs are not an active login session, so polkit refuses to read some
+// Flatpak remotes there. A systemd user service is allowed.
+func TestDefaultFlatpakCheckUsesTheUserSession(t *testing.T) {
+	check := defaultReminders(t)["flatpak-updates"].Check
+	run := func(systemdRun string) string {
+		bin := t.TempDir()
+		grep, err := exec.LookPath("grep")
+		if err != nil {
+			t.Skip("grep not available")
+		}
+		if err := os.Symlink(grep, filepath.Join(bin, "grep")); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range map[string]string{
+			"flatpak":     `[ "$IN_SESSION" ] && printf 'A\nB\nC\n' || printf 'A\n'`,
+			"systemd-run": systemdRun,
+		} {
+			if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.Command("/bin/sh", "-c", check)
+		cmd.Env = []string{"PATH=" + bin}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+
+	// Skips the options and runs the command "inside the session".
+	works := `while case "$1" in -p) shift 2;; -*) shift;; *) false;; esac; do :; done; IN_SESSION=1 exec "$@"`
+	works = strings.Replace(works, `exec "$@"`, `export IN_SESSION; [ "$1" = true ] || exec "$@"`, 1)
+	if got := run(works); got != "3" {
+		t.Errorf("with a user manager: %q, want 3", got)
+	}
+	if got := run("exit 1"); got != "1" {
+		t.Errorf("without a user manager: %q, want flatpak run directly", got)
+	}
+}
+
+// A user service does not inherit the caller's environment, so variables that
+// relocate the Flatpak installation have to be passed on.
+func TestDefaultFlatpakCheckForwardsLocationVariables(t *testing.T) {
+	check := defaultReminders(t)["flatpak-updates"].Check
+	bin := t.TempDir()
+	grep, err := exec.LookPath("grep")
+	if err != nil {
+		t.Skip("grep not available")
+	}
+	if err := os.Symlink(grep, filepath.Join(bin, "grep")); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"flatpak": `[ "$FLATPAK_USER_DIR" = "/my apps" ] && [ "$XDG_DATA_HOME" = /data ] && printf 'A\nB\n' || exit 0`,
+		// Like a service on systemd 249: only variables given with
+		// --setenv=NAME=value survive, and a name without a value is an error.
+		"systemd-run": `unset FLATPAK_USER_DIR XDG_DATA_HOME
+while :; do case "$1" in --setenv=*=*) export "${1#--setenv=}"; shift;; --setenv=*) exit 1;; -p) shift 2;; -*) shift;; *) break;; esac; done
+[ "$1" = true ] || exec "$@"`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("/bin/sh", "-c", check)
+	cmd.Env = []string{"PATH=" + bin, "FLATPAK_USER_DIR=/my apps", "XDG_DATA_HOME=/data"}
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) != "2" {
+		t.Errorf("got %q, %v; want 2", out, err)
+	}
+}

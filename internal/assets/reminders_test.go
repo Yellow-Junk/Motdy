@@ -145,10 +145,10 @@ func TestDefaultFlatpakCheckForwardsLocationVariables(t *testing.T) {
 	}
 	for name, body := range map[string]string{
 		"flatpak": `[ "$FLATPAK_USER_DIR" = "/my apps" ] && [ "$XDG_DATA_HOME" = /data ] && printf 'A\nB\n' || exit 0`,
-		// Like a service: only variables named with --setenv survive.
-		"systemd-run": `keep=' '
-while :; do case "$1" in --setenv=*) keep="$keep${1#--setenv=} "; shift;; -p) shift 2;; -*) shift;; *) break;; esac; done
-for v in FLATPAK_USER_DIR XDG_DATA_HOME; do case "$keep" in *" $v "*) ;; *) unset $v;; esac; done
+		// Like a service on systemd 249: only variables given with
+		// --setenv=NAME=value survive, and a name without a value is an error.
+		"systemd-run": `unset FLATPAK_USER_DIR XDG_DATA_HOME
+while :; do case "$1" in --setenv=*=*) export "${1#--setenv=}"; shift;; --setenv=*) exit 1;; -p) shift 2;; -*) shift;; *) break;; esac; done
 [ "$1" = true ] || exec "$@"`,
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {

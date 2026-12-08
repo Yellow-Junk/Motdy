@@ -66,14 +66,14 @@ reminders:
       command -v flatpak >/dev/null || exit 0
       # Cron jobs are not an active login session, so some remotes (Fedora's)
       # are refused there. A systemd user service is allowed.
-      session=''
+      set --
       if command -v systemd-run >/dev/null && systemd-run --user --wait --collect --quiet true 2>/dev/null; then
-        session='systemd-run --user --wait --collect --quiet --pipe -p RuntimeMaxSec=60'
+        set -- systemd-run --user --wait --collect --quiet --pipe -p RuntimeMaxSec=60
         # A service does not see variables set only in this shell.
-        [ -z "$FLATPAK_USER_DIR" ] || session="$session --setenv=FLATPAK_USER_DIR"
-        [ -z "$XDG_DATA_HOME" ] || session="$session --setenv=XDG_DATA_HOME"
+        [ -z "$FLATPAK_USER_DIR" ] || set -- "$@" "--setenv=FLATPAK_USER_DIR=$FLATPAK_USER_DIR"
+        [ -z "$XDG_DATA_HOME" ] || set -- "$@" "--setenv=XDG_DATA_HOME=$XDG_DATA_HOME"
       fi
-      out=$($session flatpak remote-ls --updates) || exit
+      out=$("$@" flatpak remote-ls --updates) || exit
       printf '%s\n' "$out" | grep -c . || true
 
   nvim-plugins:

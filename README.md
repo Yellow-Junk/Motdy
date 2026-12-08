@@ -159,7 +159,9 @@ runs as root.
 
 `show` and `status` never run a command. What they cannot know is listed rather
 than hidden: a new or edited check reads "not checked yet", and results older
-than a day add a "Background refresh" reminder. Results are kept per
+than a day add a "Background refresh" reminder. The public IP is only looked
+up when the configured template uses it, so previewing another template with
+`-template` may leave it blank. Results are kept per
 configuration file in `~/.local/state/motdy/`, readable only by you.
 
 Templates using `{{ .Time }}`, `{{ .Uptime }}` or `{{ .LoadAvg }}` are accurate

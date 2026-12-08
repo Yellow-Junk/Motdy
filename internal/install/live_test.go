@@ -367,3 +367,64 @@ func TestLiveMode_OldCronJobCannotBeRemoved(t *testing.T) {
 		t.Errorf("output: %s", s.out.String())
 	}
 }
+
+// Only the installer's own job for this configuration is replaced by the
+// timer; the others do things the timer does not.
+func TestLiveMode_KeepsOtherCronJobs(t *testing.T) {
+	s := newLiveSandbox(t)
+	own := rcMarker + "\n@hourly " + s.bin + " -config " + s.cfg + "\n"
+	others := "@daily " + s.bin + " -config " + s.cfg + " -output /srv/motd\n" +
+		rcMarker + "\n@daily " + s.bin + " -config /other.yaml\n" +
+		"0 1 * * * /usr/bin/true\n"
+	write(t, s.crontab, others+own)
+	s.mustInstall(t, "live", "\n")
+	if got := s.read(t, s.crontab); got != others {
+		t.Errorf("crontab = %q, want %q", got, others)
+	}
+}
+
+func TestLiveMode_RefusesAnotherInstallationsTimer(t *testing.T) {
+	s := newLiveSandbox(t)
+	theirs := rcMarker + "\n[Service]\nExecStart=/opt/other/motdy -config x refresh\n"
+	write(t, s.unit("service"), theirs)
+	write(t, s.unit("timer"), rcMarker+"\n")
+	s.mustInstall(t, "live", "")
+	if got := s.read(t, s.unit("service")); got != theirs || exists(s.rc) {
+		t.Errorf("took over: %q", got)
+	}
+	if !strings.Contains(s.out.String(), "another installation") {
+		t.Errorf("output: %s", s.out.String())
+	}
+}
+
+// The installer records live mode, which is what lets "done" skip the file.
+func TestInstallerRecordsLiveMode(t *testing.T) {
+	s := newLiveSandbox(t)
+	markers := func() int {
+		m, _ := filepath.Glob(filepath.Join(s.home, ".local", "state", "motdy", "*.live"))
+		return len(m)
+	}
+	s.mustInstall(t, "live", "")
+	if markers() != 1 {
+		t.Fatalf("%d markers after a live install", markers())
+	}
+	s.mustInstall(t, "none", "")
+	if markers() != 1 {
+		t.Error("none mode changes no integration")
+	}
+	for _, mode := range []string{"cron", "shell", "cron-shell"} {
+		s.mustInstall(t, "live", "\n\n")
+		s.mustInstall(t, mode, "\n\n\n")
+		if markers() != 0 {
+			t.Errorf("%s: still marked live", mode)
+		}
+	}
+
+	// A marker that cannot be written is worth a warning, not a failed install.
+	s = newLiveSandbox(t)
+	write(t, filepath.Join(s.home, ".local"), "a file")
+	s.mustInstall(t, "live", "")
+	if !strings.Contains(s.out.String(), "Could not record") {
+		t.Errorf("output: %s", s.out.String())
+	}
+}

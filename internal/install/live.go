@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"motdy/internal/app"
 	"motdy/internal/config"
 )
 
@@ -81,6 +82,11 @@ func (o *Options) installTimer(binPath, configPath string) (bool, error) {
 			o.printf("%s exists and was not written by motdy: left unchanged.\n", filepath.Join(dir, name))
 			return false, nil
 		}
+		// Taking it over would silently stop the other one's refreshes.
+		if name == serviceUnit && !timerExists(binPath) {
+			o.printf("%s belongs to another installation of motdy: left unchanged.\n", filepath.Join(dir, name))
+			return false, nil
+		}
 	}
 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -133,6 +139,36 @@ func (o *Options) offerTimerRemoval(binPath string) {
 	}
 }
 
+// recordLive tells motdy whether the MOTD file is still read.
+func (o *Options) recordLive(configPath string, live bool) {
+	if err := app.SetLive(app.Options{ConfigPath: configPath}, live); err != nil {
+		o.printf("Could not record the run mode: %v\n", err)
+	}
+}
+
+// removeOwnCronJob drops the jobs the installer wrote for this configuration.
+// Hand-written jobs and other configurations do things the timer does not.
+func removeOwnCronJob(crontab, binPath, configPath string) (string, bool) {
+	own := "-config " + cronEscape(shellQuote(configPath))
+	var kept []string
+	removed, marked := false, false
+	for _, line := range strings.Split(crontab, "\n") {
+		args, runs := cronCommand(line, binPath)
+		owned := runs && (marked && (args == own || args == own+" refresh") ||
+			legacyArgs.MatchString(args) && strings.HasPrefix(args, own+" "))
+		marked = line == rcMarker
+		if owned {
+			removed = true
+			if n := len(kept); n > 0 && kept[n-1] == rcMarker {
+				kept = kept[:n-1]
+			}
+			continue
+		}
+		kept = append(kept, line)
+	}
+	return strings.Join(kept, "\n"), removed
+}
+
 // setupLive schedules "motdy refresh" and makes new shells run "motdy show".
 // The shell entry is only added once something is known to refresh.
 func (o *Options) setupLive(binPath, configPath, rcPath string, rcErr error) error {
@@ -150,8 +186,9 @@ func (o *Options) setupLive(binPath, configPath, rcPath string, rcErr error) err
 		}
 		// Only now that the replacement runs may the old job go.
 		crontab, cronErr := currentCron()
-		if cronErr == nil && cronEntryIn(crontab, binPath) && o.confirmYesNo("A motdy cron job exists. Remove it?", true) {
-			if err := removeCronJob(binPath); err != nil {
+		if rest, found := removeOwnCronJob(crontab, binPath, configPath); cronErr == nil && found &&
+			o.confirmYesNo("The motdy cron job is no longer needed. Remove it?", true) {
+			if err := writeCron(rest); err != nil {
 				o.printf("Could not remove cron job: %v\n", err)
 			}
 		}
@@ -174,11 +211,13 @@ func (o *Options) setupLive(binPath, configPath, rcPath string, rcErr error) err
 	if rcErr != nil {
 		o.printf("Could not detect a supported shell (%v).\n", rcErr)
 		o.printf("Add this to your shell startup file manually:\n  %s\n", command)
+		o.recordLive(configPath, true)
 		return nil
 	}
 	if _, err := addShellEntry(rcPath, binPath, interactiveOnly(rcPath, command)); err != nil {
 		return fmt.Errorf("failed to update %s: %w", rcPath, err)
 	}
+	o.recordLive(configPath, true)
 	o.printf("New shells will run motdy show (%s)\n", rcPath)
 	return nil
 }

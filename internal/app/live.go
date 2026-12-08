@@ -6,10 +6,13 @@ package app
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/template"
 	"time"
 
@@ -23,6 +26,41 @@ import (
 // staleAfter is how old a snapshot may be before it is reported: well beyond a
 // night of suspend, short enough to notice a dead timer.
 const staleAfter = 24 * time.Hour
+
+// SetLive records whether new shells run "motdy show" for this configuration,
+// in which case nothing reads the MOTD file. The installer calls it: whether a
+// snapshot exists says nothing, as "refresh" may also just feed a prompt.
+func SetLive(o Options, live bool) error {
+	o.withDefaults()
+	marker, err := o.liveMarker()
+	if err != nil {
+		return err
+	}
+	if !live {
+		if err := os.Remove(marker); !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(marker), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(marker, nil, 0o600)
+}
+
+func (o *Options) liveMarker() (string, error) {
+	path, err := o.snapshotPath()
+	return strings.TrimSuffix(path, ".json") + ".live", err
+}
+
+func (o *Options) isLive() bool {
+	marker, err := o.liveMarker()
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(marker)
+	return err == nil
+}
 
 // Refresh runs the custom commands, reminder checks and slow built-ins and
 // saves their results for Show and Status. It prints nothing.
@@ -49,7 +87,7 @@ func Refresh(o Options) error {
 		defer close(done)
 		details = o.runChecks(cfg)
 	}()
-	vars := o.collect(tmpl, cfg)
+	vars, matched := o.collect(tmpl, cfg)
 	<-done
 
 	s := snapshot.Snapshot{
@@ -59,7 +97,7 @@ func Refresh(o Options) error {
 		Checks:  map[string]snapshot.Check{},
 	}
 	for name, value := range vars {
-		if o.gathered(cfg, name) {
+		if matched[name] || o.gathered(cfg, name) {
 			s.Vars[name] = value
 		}
 	}
@@ -92,7 +130,7 @@ func Show(o Options) error {
 	all := o.Variables
 	o.Variables = maps.Clone(all)
 	maps.DeleteFunc(o.Variables, func(name string, _ sysinfo.Variable) bool { return sysinfo.Slow(name) })
-	vars := o.collect(tmpl, &fast)
+	vars, _ := o.collect(tmpl, &fast)
 
 	// Output of yesterday's weekday commands no longer applies.
 	if s.Weekday != o.Now().Weekday().String() {
@@ -102,13 +140,15 @@ func Show(o Options) error {
 			}
 		}
 	}
+	// A live value must not stand in for one the background supplies. A dynamic
+	// command without a default may not match, and then it is the right value.
 	for name := range vars {
-		if o.gathered(cfg, name) {
+		if o.gathered(cfg, name) || cfg.DynamicCommands[name].Default != "" {
 			delete(vars, name)
 		}
 	}
 	for name, value := range s.Vars {
-		if o.gathered(cfg, name) {
+		if _, dynamic := cfg.DynamicCommands[name]; dynamic || o.gathered(cfg, name) {
 			vars[name] = value
 		}
 	}
@@ -139,12 +179,9 @@ func Status(o Options) error {
 	return nil
 }
 
-// gathered reports whether a variable comes from Refresh rather than being
-// read by Show.
+// gathered reports whether a variable always comes from Refresh rather than
+// being read by Show. Dynamic commands come on top when they match.
 func (o *Options) gathered(cfg *config.Config, name string) bool {
-	if _, ok := cfg.DynamicCommands[name]; ok {
-		return true
-	}
 	if _, static := cfg.Variables[name]; static {
 		return false
 	}
@@ -171,7 +208,7 @@ func (o *Options) dueFromSnapshot(cfg *config.Config, s snapshot.Snapshot, found
 	}
 	due = sortItems(due)
 
-	gathers := len(s.Checks)+len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0
+	gathers := len(s.Checks)+len(s.Vars)+len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0
 	if age := o.Now().Sub(s.Taken); found && gathers && age > staleAfter {
 		due = append(due, reminder.Item{
 			Name:    "motdy-refresh",

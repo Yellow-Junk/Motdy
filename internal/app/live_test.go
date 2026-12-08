@@ -458,33 +458,90 @@ func TestAgo(t *testing.T) {
 }
 
 // In live mode nothing reads the MOTD file, so "done" must not spend seconds
-// rewriting it. With a file newer than the snapshot, it is still in use.
-func TestDoneRewritesTheFileOnlyWhenItIsInUse(t *testing.T) {
+// rewriting it. Only the installer can know that: running "refresh" for a
+// prompt must not change what happens to a file that is in use.
+func TestDoneRewritesTheFileUnlessLive(t *testing.T) {
 	e := newLiveEnv(t, listing, "reminders:\n  nvim:\n    every: 14d\n  updates:\n    check: count-updates\n")
-	motd := filepath.Join(e.dir, "motd")
+	done := func() []string {
+		t.Helper()
+		if err := Done(e.options(), "nvim"); err != nil {
+			t.Fatal(err)
+		}
+		return e.ran
+	}
 	e.refresh()
-
-	if err := Done(e.options(), "nvim"); err != nil {
+	if ran := done(); len(ran) != 1 {
+		t.Errorf("a snapshot alone: ran %v, want the file rewritten", ran)
+	}
+	if err := SetLive(e.options(), true); err != nil {
 		t.Fatal(err)
 	}
-	if len(e.ran) != 0 {
-		t.Errorf("live mode: done ran %v", e.ran)
+	if ran := done(); len(ran) != 0 {
+		t.Errorf("live mode: ran %v", ran)
 	}
-
-	// A file written before the last refresh is a leftover.
-	e.write("motd", "old")
-	if err := os.Chtimes(motd, e.now.Add(-time.Hour), e.now.Add(-time.Hour)); err != nil {
+	if err := SetLive(e.options(), false); err != nil {
 		t.Fatal(err)
 	}
-	if err := Done(e.options(), "nvim"); err != nil || len(e.ran) != 0 {
-		t.Errorf("leftover file: ran %v, %v", e.ran, err)
+	if ran := done(); len(ran) != 1 {
+		t.Errorf("after leaving live mode: ran %v", ran)
 	}
+	if err := SetLive(e.options(), false); err != nil {
+		t.Errorf("clearing twice: %v", err)
+	}
+}
 
-	// Written after it: a cron job keeps this file, so it is refreshed.
-	if err := os.Chtimes(motd, e.now.Add(time.Hour), e.now.Add(time.Hour)); err != nil {
-		t.Fatal(err)
+func TestSetLiveErrors(t *testing.T) {
+	e := newLiveEnv(t, "x", "")
+	e.write("state", "a file where the directory belongs")
+	if err := SetLive(e.options(), true); err == nil {
+		t.Error("expected an error")
 	}
-	if err := Done(e.options(), "nvim"); err != nil || len(e.ran) != 1 {
-		t.Errorf("file in use: ran %v, %v", e.ran, err)
+	t.Setenv("HOME", "")
+	o := e.options()
+	o.SnapshotDir = ""
+	if err := SetLive(o, true); err == nil {
+		t.Error("expected an error without a home directory")
+	}
+}
+
+// Without a match, Run shows the value the variable already had. A built-in
+// among those is read live, not frozen at the last refresh.
+func TestShowUnmatchedDynamicCommandStaysLive(t *testing.T) {
+	e := newLiveEnv(t, "{{.MemoryPercent}} {{.S}} {{.C}}", `variables:
+  S: static
+commands:
+  C: cmd-c
+dynamic_commands:
+  MemoryPercent: {switch_cmd: which, cases: {go: dyn}}
+  S: {switch_cmd: which, cases: {go: dyn}}
+  C: {switch_cmd: which, cases: {go: dyn}}
+`)
+	e.commands["which"] = "stop"
+	e.commands["cmd-c"] = "from-command"
+	e.commands["dyn"] = "matched"
+	if got := e.show(); got != "10% static " {
+		t.Errorf("before a refresh: %q", got)
+	}
+	e.refresh()
+	e.builtins["MemoryPercent"] = "55%"
+	if got := e.show(); got != "55% static from-command" {
+		t.Errorf("unmatched: %q", got)
+	}
+	e.commands["which"] = "go"
+	e.refresh()
+	if got := e.show(); got != "matched matched matched" {
+		t.Errorf("matched: %q", got)
+	}
+}
+
+func TestShowReportsAStalePublicIP(t *testing.T) {
+	e := newLiveEnv(t, "{{.PublicIp}} "+listing, "")
+	e.refresh()
+	e.now = e.now.Add(49 * time.Hour)
+	if got, want := e.show(), "203.0.113.7 [motdy-refresh: last ran 2 days ago]"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if err := Status(e.options()); err != nil || e.out.String() != "motdy-refresh\tlast ran 2 days ago\n" {
+		t.Errorf("status: %q, %v", e.out.String(), err)
 	}
 }

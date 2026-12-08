@@ -206,7 +206,7 @@ func Run(o Options) error {
 		defer wg.Done()
 		checks = o.checkReminders(cfg)
 	}()
-	vars := o.collect(tmpl, cfg)
+	vars, _ := o.collect(tmpl, cfg)
 	wg.Wait()
 	due := sortItems(append(intervals, checks...))
 
@@ -418,11 +418,13 @@ func resolvePath(kind, override, configured string) (string, error) {
 // Built-ins are evaluated lazily — only when referenced by the template or by
 // a dynamic command's switch_var, and not overridden.
 //
+// It also reports which dynamic commands supplied a value.
+//
 // Resolution runs in two phases so independent providers and commands never
 // serialize: phase 1 gathers everything dynamic commands may depend on, then
 // phase 2 runs the dynamic commands themselves.
-func (o *Options) collect(tmpl *template.Template, cfg *config.Config) map[string]string {
-	vars := make(map[string]string)
+func (o *Options) collect(tmpl *template.Template, cfg *config.Config) (vars map[string]string, matched map[string]bool) {
+	vars, matched = make(map[string]string), make(map[string]bool)
 	var mu sync.Mutex
 	set := func(name, value string) {
 		mu.Lock()
@@ -488,12 +490,15 @@ func (o *Options) collect(tmpl *template.Template, cfg *config.Config) map[strin
 		spawn(func() {
 			if value, ok := o.runDynamic(name, dyn, lookup, resolveBuiltin); ok {
 				set(name, value)
+				mu.Lock()
+				defer mu.Unlock()
+				matched[name] = true
 			}
 		})
 	}
 	wg.Wait()
 
-	return vars
+	return vars, matched
 }
 
 // builtinResolver returns a function evaluating built-in variables at most

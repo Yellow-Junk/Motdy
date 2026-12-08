@@ -157,17 +157,6 @@ func formatReminders(items []reminder.Item, colorsEnabled bool) string {
 	return b.String()
 }
 
-// liveSince reports whether live mode has taken over from the MOTD file: there
-// is a snapshot, and the file was not written after it.
-func (o *Options) liveSince(output string) bool {
-	s, found := o.loadSnapshot()
-	if !found {
-		return false
-	}
-	info, err := os.Stat(output)
-	return err != nil || !info.ModTime().After(s.Taken)
-}
-
 // Done records that the named interval reminders were just done and refreshes
 // the MOTD file, so a cron-written one does not keep nagging.
 func Done(o Options, names ...string) error {
@@ -201,7 +190,7 @@ func Done(o Options, names ...string) error {
 		}
 	}
 
-	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" && !o.liveSince(output) {
+	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" && !o.isLive() {
 		if err := Run(o); err != nil {
 			o.warnf("marked done, but could not refresh the MOTD: %v", err)
 		}

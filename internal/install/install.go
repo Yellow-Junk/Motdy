@@ -248,6 +248,7 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 			}
 		}
 		o.offerTimerRemoval(binPath)
+		o.recordLive(configPath, false)
 
 	case modeCronShell:
 		return o.setupCronShell(binPath, configPath, rcPath, rcErr)
@@ -280,6 +281,7 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 			}
 		}
 		o.offerTimerRemoval(binPath)
+		o.recordLive(configPath, false)
 
 	case modeNone:
 		if cronExists || rcExists || timerExists(binPath) {
@@ -334,6 +336,7 @@ func (o *Options) setupCronShell(binPath, configPath, rcPath string, rcErr error
 	}
 	o.printf("New shells will show %s (%s)\n", output, rcPath)
 	o.offerTimerRemoval(binPath)
+	o.recordLive(configPath, false)
 	return nil
 }
 

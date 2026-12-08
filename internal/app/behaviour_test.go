@@ -316,3 +316,42 @@ func TestRun_DynamicCommandSwitchesOnOverriddenBuiltin(t *testing.T) {
 		t.Errorf("got %q, %v", out, err)
 	}
 }
+
+func TestRun_UnmatchedDynamicCommandKeepsValue(t *testing.T) {
+	extra := `commands:
+  Kept: echo from-command
+dynamic_commands:
+  Kept:
+    switch_cmd: echo nothing
+  Hostname:
+    switch_cmd: echo nothing
+  Silent:
+    default: "true"
+`
+	out, _, err := renderRun(t, "{{.Kept}} {{.Hostname}} [{{.Silent}}]", extra, nil)
+	if err != nil || out != "from-command testhost.example.com []" {
+		t.Errorf("got %q, %v", out, err)
+	}
+}
+
+func TestRun_NamedRootInDiskTemplate(t *testing.T) {
+	out, _, err := renderRun(t, `{{ define "t.tmpl" }}Welcome!{{ end }}`, "", nil)
+	if err != nil || out != "Welcome!" {
+		t.Errorf("got %q, %v", out, err)
+	}
+}
+
+func TestCacheKey_WorkingDirectory(t *testing.T) {
+	o := &Options{Now: fixedNow}
+	withCommands := loadConfig(t, "commands:\n  A: pwd\n")
+	plain := loadConfig(t, "")
+	t.Chdir(t.TempDir())
+	first, firstPlain := o.cacheKey(withCommands, nil, true), o.cacheKey(plain, nil, true)
+	t.Chdir(t.TempDir())
+	if o.cacheKey(withCommands, nil, true) == first {
+		t.Error("command output must not be shared between directories")
+	}
+	if o.cacheKey(plain, nil, true) != firstPlain {
+		t.Error("without commands the directory is irrelevant")
+	}
+}

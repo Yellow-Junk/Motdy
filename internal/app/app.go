@@ -242,8 +242,14 @@ func (o *Options) cacheKey(cfg *config.Config, templateData []byte, colorsEnable
 	// Marshalling a Config (strings, bools and maps) cannot fail.
 	encoded, _ := json.Marshal(cfg)
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%t\x00%s\x00%s",
-		encoded, templateData, colorsEnabled, o.Now().Weekday(), os.Getenv("SSH_CONNECTION"))
+	// Commands inherit the working directory (think "git branch"), so their
+	// output is only reusable from the same place.
+	dir := ""
+	if len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0 {
+		dir, _ = os.Getwd()
+	}
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%t\x00%s\x00%s\x00%s",
+		encoded, templateData, colorsEnabled, o.Now().Weekday(), os.Getenv("SSH_CONNECTION"), dir)
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
@@ -317,7 +323,7 @@ func resolveTemplate(override, configured string) (string, []byte, error) {
 		if err != nil {
 			return "", nil, fmt.Errorf("read template %s: %w", expanded, err)
 		}
-		return expanded, data, nil
+		return filepath.Base(expanded), data, nil
 	}
 
 	if filepath.Base(value) == value {
@@ -382,8 +388,9 @@ func (o *Options) collect(tmpl *template.Template, cfg *config.Config) map[strin
 	overridden := func(name string) bool {
 		_, isCommand := commands[name]
 		_, isStatic := cfg.Variables[name]
-		_, isDynamic := cfg.DynamicCommands[name]
-		return isCommand || isStatic || isDynamic
+		// Without a default a dynamic command may not match, and then the
+		// built-in is still needed.
+		return isCommand || isStatic || cfg.DynamicCommands[name].Default != ""
 	}
 
 	// Phase 1: built-ins referenced by the template or used as switch
@@ -419,7 +426,11 @@ func (o *Options) collect(tmpl *template.Template, cfg *config.Config) map[strin
 		return value, ok
 	}
 	for name, dyn := range cfg.DynamicCommands {
-		spawn(func() { set(name, o.runDynamic(name, dyn, lookup, resolveBuiltin)) })
+		spawn(func() {
+			if value, ok := o.runDynamic(name, dyn, lookup, resolveBuiltin); ok {
+				set(name, value)
+			}
+		})
 	}
 	wg.Wait()
 
@@ -475,8 +486,9 @@ func (o *Options) run(name, command string) string {
 }
 
 // runDynamic evaluates a DynamicCommand: compute the switch value, pick the
-// matching case (or the default) and run it.
-func (o *Options) runDynamic(name string, dyn config.DynamicCommand, lookup func(string) (string, bool), resolveBuiltin func(string) (string, bool)) string {
+// matching case (or the default) and run it. It reports false when nothing
+// matched, so the caller keeps whatever value the variable already has.
+func (o *Options) runDynamic(name string, dyn config.DynamicCommand, lookup func(string) (string, bool), resolveBuiltin func(string) (string, bool)) (string, bool) {
 	switchValue := ""
 
 	switch {
@@ -497,10 +509,10 @@ func (o *Options) runDynamic(name string, dyn config.DynamicCommand, lookup func
 	}
 
 	if command, ok := dyn.Cases[switchValue]; ok {
-		return o.run(name, command)
+		return o.run(name, command), true
 	}
 	if dyn.Default != "" {
-		return o.run(name, dyn.Default)
+		return o.run(name, dyn.Default), true
 	}
-	return ""
+	return "", false
 }

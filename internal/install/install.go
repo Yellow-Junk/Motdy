@@ -4,6 +4,7 @@
 package install
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -123,7 +124,8 @@ func Run(o Options) error {
 		return err
 	}
 
-	if err := o.installBinary(binPath); err != nil {
+	installed, err := o.installBinary(binPath)
+	if err != nil {
 		return err
 	}
 	if err := o.writeAsset(configPath, assets.DefaultConfig(templatePath)); err != nil {
@@ -131,6 +133,13 @@ func Run(o Options) error {
 	}
 	if err := o.writeAsset(templatePath, assets.DefaultTemplate); err != nil {
 		return err
+	}
+
+	if !installed {
+		// The binary that stays behind may be an older release that cannot
+		// read the new config.
+		o.printf("%s is a different build and was kept, so cron and shell setup are left unchanged.\n", binPath)
+		return nil
 	}
 
 	mode := o.selectMode()
@@ -198,22 +207,18 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 
 	switch mode {
 	case modeCron:
+		o.println("Setting up cron job...")
+		if err := setupCronJob(o.Stdout, binPath, configPath, o.Schedule); err != nil {
+			return fmt.Errorf("failed to setup cron job: %w", err)
+		}
+		// Only now that the replacement exists may the old one go.
 		if rcExists && o.confirmYesNo(fmt.Sprintf("A motdy shell entry exists in %s. Remove it?", rcPath), true) {
 			if err := removeShellEntry(rcPath, binPath); err != nil {
 				o.printf("Could not remove shell entry: %v\n", err)
 			}
 		}
-		o.println("Setting up cron job...")
-		if err := setupCronJob(o.Stdout, binPath, configPath, o.Schedule); err != nil {
-			return fmt.Errorf("failed to setup cron job: %w", err)
-		}
 
 	case modeShell:
-		if cronExists && o.confirmYesNo("A motdy cron job already exists. Remove it?", true) {
-			if err := removeCronJob(binPath); err != nil {
-				o.printf("Could not remove cron job: %v\n", err)
-			}
-		}
 		command := fmt.Sprintf("%s -config %s -output -", shellQuote(binPath), shellQuote(configPath))
 		if rcErr != nil {
 			o.printf("Could not detect a supported shell (%v).\n", rcErr)
@@ -229,6 +234,11 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 		} else {
 			o.printf("motdy is already set up in %s\n", rcPath)
 		}
+		if cronExists && o.confirmYesNo("A motdy cron job already exists. Remove it?", true) {
+			if err := removeCronJob(binPath); err != nil {
+				o.printf("Could not remove cron job: %v\n", err)
+			}
+		}
 
 	case modeNone:
 		if cronExists || rcExists {
@@ -238,28 +248,29 @@ func (o *Options) setupTrigger(binPath, configPath string, mode runMode) error {
 	return nil
 }
 
-// installBinary copies the running executable to binPath.
-func (o *Options) installBinary(binPath string) error {
+// installBinary copies the running executable to binPath. It reports whether
+// binPath now holds this build.
+func (o *Options) installBinary(binPath string) (bool, error) {
 	currentExec, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("failed to get current executable path: %w", err)
+		return false, fmt.Errorf("failed to get current executable path: %w", err)
 	}
 
-	if sameFile(currentExec, binPath) {
-		o.printf("Binary is already running from the target location (%s). Skipping binary installation.\n", binPath)
-		return nil
+	if sameFile(currentExec, binPath) || sameContent(currentExec, binPath) {
+		o.printf("This build is already installed at %s. Skipping binary installation.\n", binPath)
+		return true, nil
 	}
 
 	if !o.confirmOverwrite(binPath) {
 		o.printf("Skipping binary installation to: %s\n", binPath)
-		return nil
+		return false, nil
 	}
 
 	o.printf("Installing binary to: %s\n", binPath)
 	if err := copyFile(currentExec, binPath); err != nil {
-		return fmt.Errorf("failed to install binary: %w", err)
+		return false, fmt.Errorf("failed to install binary: %w", err)
 	}
-	return nil
+	return true, nil
 }
 
 // writeAsset writes content to path, creating parent directories.
@@ -289,6 +300,13 @@ func (o *Options) confirmOverwrite(path string) bool {
 		return true
 	}
 	return o.confirmYesNo(fmt.Sprintf("File %s already exists. Overwrite?", path), false)
+}
+
+// sameContent reports whether both files can be read and hold the same bytes.
+func sameContent(a, b string) bool {
+	aData, aErr := os.ReadFile(a)
+	bData, bErr := os.ReadFile(b)
+	return aErr == nil && bErr == nil && bytes.Equal(aData, bData)
 }
 
 // sameFile reports whether both paths exist and are the same file.
@@ -344,20 +362,23 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// refersTo reports whether a crontab or shell line runs binPath: the path
-// must appear as a whole word (so "motdy-backup" does not match) on a line
-// that is not a comment.
-func refersTo(line, binPath string) bool {
-	line = strings.TrimSpace(line)
-	if strings.HasPrefix(line, "#") {
-		return false
+// cronSchedule matches the time fields in front of a crontab command.
+var cronSchedule = regexp.MustCompile(`^\s*(@\w+|[0-9*]\S*\s+\S+\s+\S+\s+\S+\s+\S+)\s+`)
+
+// cronCommand returns what follows binPath when the crontab line runs it. A
+// line that merely mentions the path (say "stat /path/motdy") does not run it.
+func cronCommand(line, binPath string) (args string, runs bool) {
+	schedule := cronSchedule.FindString(line)
+	if schedule == "" {
+		return "", false
 	}
-	for _, form := range []string{binPath, shellQuote(binPath), cronEscape(shellQuote(binPath))} {
-		if strings.Contains(" "+line+" ", " "+form+" ") {
-			return true
+	command := line[len(schedule):]
+	for _, form := range []string{cronEscape(shellQuote(binPath)), binPath} {
+		if rest, ok := strings.CutPrefix(command, form); ok && (rest == "" || rest[0] == ' ') {
+			return strings.TrimSpace(rest), true
 		}
 	}
-	return false
+	return "", false
 }
 
 // cronEscape escapes "%", which cron otherwise turns into a newline.
@@ -396,20 +417,23 @@ func writeCron(crontab string) error {
 // cronEntryIn reports whether the crontab runs binPath.
 func cronEntryIn(crontab, binPath string) bool {
 	for _, line := range strings.Split(crontab, "\n") {
-		if refersTo(line, binPath) {
+		if _, runs := cronCommand(line, binPath); runs {
 			return true
 		}
 	}
 	return false
 }
 
-// removeCronLines strips every crontab line running binPath.
+// removeCronLines strips every job running binPath, with its marker.
 func removeCronLines(crontab, binPath string) (string, bool) {
 	var kept []string
 	removed := false
 	for _, line := range strings.Split(crontab, "\n") {
-		if refersTo(line, binPath) {
+		if _, runs := cronCommand(line, binPath); runs {
 			removed = true
+			if n := len(kept); n > 0 && kept[n-1] == rcMarker {
+				kept = kept[:n-1]
+			}
 			continue
 		}
 		kept = append(kept, line)
@@ -417,12 +441,9 @@ func removeCronLines(crontab, binPath string) (string, bool) {
 	return strings.Join(kept, "\n"), removed
 }
 
-// installerLine reports whether the installer wrote this crontab line: it
-// runs binPath with -config as the first argument.
-func installerLine(line, binPath string) bool {
-	return refersTo(line, binPath) &&
-		strings.Contains(line, cronEscape(shellQuote(binPath))+" -config ")
-}
+// legacyArgs is the exact argument list the 0.3.0 installer wrote, from
+// before jobs carried a marker.
+var legacyArgs = regexp.MustCompile(`^-config \S+ -template \S+$`)
 
 // setupCronJob registers a cron entry for motdy. An entry from an earlier
 // install is replaced, so a changed schedule or config path takes effect;
@@ -438,12 +459,18 @@ func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) error 
 	}
 
 	var kept []string
-	custom := false
+	custom, marked := false, false
 	for _, line := range strings.Split(strings.TrimRight(current, "\n"), "\n") {
-		if installerLine(line, binPath) {
+		args, runs := cronCommand(line, binPath)
+		owned := runs && (marked || legacyArgs.MatchString(args))
+		marked = line == rcMarker
+		if owned {
+			if n := len(kept); n > 0 && kept[n-1] == rcMarker {
+				kept = kept[:n-1]
+			}
 			continue
 		}
-		custom = custom || refersTo(line, binPath)
+		custom = custom || runs
 		kept = append(kept, line)
 	}
 	if custom {
@@ -451,7 +478,7 @@ func setupCronJob(stdout io.Writer, binPath, configPath, schedule string) error 
 		return nil
 	}
 
-	newCron := strings.TrimLeft(strings.Join(append(kept, cronLine), "\n"), "\n") + "\n"
+	newCron := strings.TrimLeft(strings.Join(append(kept, rcMarker, cronLine), "\n"), "\n") + "\n"
 	if err := writeCron(newCron); err != nil {
 		return err
 	}
@@ -472,8 +499,8 @@ func removeCronJob(binPath string) error {
 	return writeCron(newCron)
 }
 
-// rcMarker tags the shell startup entry so it can be found and removed
-// reliably.
+// rcMarker tags the shell startup entry and the cron job the installer
+// wrote, so they can be found and replaced without touching the user's own.
 const rcMarker = "# MOTD generated by motdy"
 
 // shellRCFiles maps a shell name to its startup file, relative to $HOME.
@@ -494,6 +521,13 @@ func shellRCPath() (string, error) {
 	name, ok := shellRCFiles[shell]
 	if !ok {
 		return "", fmt.Errorf("unsupported shell %q", shell)
+	}
+	// zsh and fish can be told to read their configuration elsewhere.
+	switch {
+	case shell == "zsh" && os.Getenv("ZDOTDIR") != "":
+		return filepath.Join(os.Getenv("ZDOTDIR"), name), nil
+	case shell == "fish" && os.Getenv("XDG_CONFIG_HOME") != "":
+		return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "fish", "conf.d", "motdy.fish"), nil
 	}
 	return filepath.Join(home, name), nil
 }

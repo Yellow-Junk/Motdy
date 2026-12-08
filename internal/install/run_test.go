@@ -46,6 +46,8 @@ func newSandbox(t *testing.T) *sandbox {
 	t.Setenv("PATH", bin)
 	t.Setenv("HOME", s.home)
 	t.Setenv("SHELL", "/bin/bash")
+	t.Setenv("ZDOTDIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("FAKE_CRONTAB", s.crontab)
 	t.Setenv("FAKE_CRON_MODE", "")
 	return s
@@ -101,7 +103,7 @@ func TestRun_CronThenShellThenCron(t *testing.T) {
 	if err != nil || cfg.Template != filepath.Join(s.home, "cfg", "template.tmpl") {
 		t.Fatalf("installed config: %+v, %v", cfg, err)
 	}
-	want := "0 1 * * * /usr/bin/backup\n@hourly " + bin + " -config " + cfgPath + "\n"
+	want := "0 1 * * * /usr/bin/backup\n" + rcMarker + "\n@hourly " + bin + " -config " + cfgPath + "\n"
 	if got := s.read(t, s.crontab); got != want {
 		t.Fatalf("crontab = %q; want %q", got, want)
 	}
@@ -133,7 +135,7 @@ func TestRun_CronThenShellThenCron(t *testing.T) {
 	if !strings.Contains(s.out.String(), "left untouched") {
 		t.Error("expected a note about existing integrations")
 	}
-	if err := Run(s.options("cron", "n\nn\nn\ny\n")); err != nil {
+	if err := Run(s.options("cron", "n\nn\ny\n")); err != nil {
 		t.Fatal(err)
 	}
 	if got := s.read(t, rc); got != userLines {
@@ -150,11 +152,19 @@ func TestSetupCronJob_ReplacesOldInstallAndKeepsCustom(t *testing.T) {
 	if err := setupCronJob(&s.out, bin, "/new/config.yaml", "@hourly"); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.read(t, s.crontab); got != "@hourly /opt/motdy -config /new/config.yaml\n" {
+	if got := s.read(t, s.crontab); got != rcMarker+"\n@hourly /opt/motdy -config /new/config.yaml\n" {
 		t.Errorf("crontab = %q", got)
 	}
 
-	custom := "*/5 * * * * " + bin + " -output /tmp/m\n"
+	// A marked job is replaced; a hand-written -config job is not.
+	if err := setupCronJob(&s.out, bin, "/newer/config.yaml", "@daily"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.read(t, s.crontab); got != rcMarker+"\n@daily /opt/motdy -config /newer/config.yaml\n" {
+		t.Errorf("marked job not replaced: %q", got)
+	}
+
+	custom := "*/5 * * * * " + bin + " -config /mine.yaml -output /tmp/m\n"
 	write(t, s.crontab, custom)
 	if err := setupCronJob(&s.out, bin, "/new/config.yaml", "@hourly"); err != nil {
 		t.Fatal(err)
@@ -172,7 +182,7 @@ func TestCron_QuotingAndMatching(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := `@hourly '/my apps/100\%/motdy' -config '/a b/c.yaml'` + "\n"
+	want := rcMarker + "\n" + `@hourly '/my apps/100\%/motdy' -config '/a b/c.yaml'` + "\n"
 	if got := s.read(t, s.crontab); got != want {
 		t.Errorf("crontab = %q; want %q", got, want)
 	}
@@ -185,8 +195,8 @@ func TestCron_QuotingAndMatching(t *testing.T) {
 	if err := removeCronJob(bin); err != nil {
 		t.Errorf("removing a missing entry: %v", err)
 	}
-	if cronEntryIn("@daily /opt/motdy-backup\n# /opt/motdy is great\n", "/opt/motdy") {
-		t.Error("a different program or a comment must not match")
+	if cronEntryIn("@daily /opt/motdy-backup\n# @daily /opt/motdy\n0 1 * * * /usr/bin/stat /opt/motdy\n", "/opt/motdy") {
+		t.Error("only a job that runs the binary may match")
 	}
 	if got := shellQuote("it's"); got != `'it'\''s'` {
 		t.Errorf("shellQuote = %q", got)
@@ -216,8 +226,9 @@ func TestCronWriteFailures(t *testing.T) {
 		t.Error("expected an error when the crontab cannot be written")
 	}
 
+	t.Setenv("FAKE_CRON_MODE", "writefail")
 	write(t, s.crontab, "@hourly "+filepath.Join(s.home, "bin", "motdy")+" -config x\n")
-	if err := Run(s.options("shell", "n\nn\nn\ny\n")); err != nil {
+	if err := Run(s.options("shell", "n\nn\ny\n")); err != nil {
 		t.Fatalf("a failed cron removal is not fatal: %v", err)
 	}
 	if !strings.Contains(s.out.String(), "Could not remove cron job") {
@@ -311,18 +322,18 @@ func TestInstallBinaryAndOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := s.options("none", "")
-	if err := o.installBinary(self); err != nil || !strings.Contains(s.out.String(), "already running") {
+	if ok, err := o.installBinary(self); !ok || err != nil || !strings.Contains(s.out.String(), "already installed") {
 		t.Errorf("installing onto itself: %v, %s", err, s.out.String())
 	}
 
 	target := filepath.Join(s.home, "motdy")
 	write(t, target, "old")
 	o.Stdin = strings.NewReader("n\n")
-	if err := o.installBinary(target); err != nil || s.read(t, target) != "old" {
+	if ok, err := o.installBinary(target); ok || err != nil || s.read(t, target) != "old" {
 		t.Errorf("declined overwrite changed the file: %v", err)
 	}
 	o.Stdin = strings.NewReader("yes\n")
-	if err := o.installBinary(target); err != nil || s.read(t, target) == "old" {
+	if ok, err := o.installBinary(target); !ok || err != nil || s.read(t, target) == "old" {
 		t.Errorf("accepted overwrite did nothing: %v", err)
 	}
 	o.Stdin = strings.NewReader("n\n")
@@ -385,5 +396,60 @@ func TestWithDefaults(t *testing.T) {
 	o.withDefaults()
 	if o.Stdout != os.Stdout || o.Stdin != os.Stdin {
 		t.Error("defaults should be the process streams")
+	}
+}
+
+func TestRun_DeclinedBinaryKeepsAutomation(t *testing.T) {
+	s := newSandbox(t)
+	bin := filepath.Join(s.home, "bin", "motdy")
+	old := "@hourly " + bin + " -config /old/config.json -template /old/t.txt\n"
+	write(t, bin, "an older release")
+	write(t, s.crontab, old)
+
+	if err := Run(s.options("cron", "n\n")); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.read(t, s.crontab); got != old {
+		t.Errorf("crontab changed although the old binary was kept: %q", got)
+	}
+}
+
+func TestFailedSwitchKeepsTheWorkingIntegration(t *testing.T) {
+	s := newSandbox(t)
+	bin := filepath.Join(s.home, "bin", "motdy")
+	rc := filepath.Join(s.home, ".bashrc")
+	entry := rcMarker + "\n" + bin + " -output -\n"
+	write(t, rc, entry)
+	t.Setenv("FAKE_CRON_MODE", "writefail")
+	if err := Run(s.options("cron", "y\n")); err == nil {
+		t.Fatal("expected the cron setup to fail")
+	}
+	if got := s.read(t, rc); got != entry {
+		t.Errorf("shell entry removed although cron failed: %q", got)
+	}
+
+	t.Setenv("FAKE_CRON_MODE", "")
+	t.Setenv("SHELL", "/bin/dash")
+	job := "@hourly " + bin + " -config x\n"
+	write(t, s.crontab, job)
+	o := s.options("shell", "y\n")
+	o.Force = true
+	if err := Run(o); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.read(t, s.crontab); got != job {
+		t.Errorf("cron job removed without a replacement: %q", got)
+	}
+}
+
+func TestShellRCPath_RelocatedConfig(t *testing.T) {
+	newSandbox(t)
+	t.Setenv("ZDOTDIR", "/z")
+	t.Setenv("XDG_CONFIG_HOME", "/x")
+	for shell, want := range map[string]string{"zsh": "/z/.zshrc", "fish": "/x/fish/conf.d/motdy.fish"} {
+		t.Setenv("SHELL", shell)
+		if got, err := shellRCPath(); err != nil || got != want {
+			t.Errorf("shellRCPath(%s) = %q, %v; want %q", shell, got, err, want)
+		}
 	}
 }

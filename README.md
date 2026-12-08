@@ -186,6 +186,9 @@ Style functions: `black`, `red`, `green`, `yellow`, `blue`, `magenta`,
 `blink`, `invert`, `strike`. The generic `color` function takes any
 comma/space-separated combination.
 
+Built-ins are detected from `.Name`, `$.Name` and `index . "Name"`. A key
+computed at run time (`index . $key`) is not detected.
+
 Undefined variables render as an empty string, so `{{ if .UpdateCommand }}`
 cleanly hides weekday-only sections on other days.
 
@@ -266,7 +269,8 @@ motdy -output -
 `motdy -install` asks which you prefer (`-mode cron|shell|none` skips the
 prompt), detects existing cron jobs and shell entries, and offers to remove
 whichever one you didn't pick — so switching between the two is a single
-re-run of the installer.
+re-run of the installer. Bash login shells (the macOS default for bash) only
+see the entry if your profile sources `~/.bashrc`.
 
 Every run resolves all variables fresh — there is no stale background state.
 To keep shell startup fast:
@@ -289,12 +293,16 @@ To keep shell startup fast:
 
 ## Development
 
+[mise](https://mise.jdx.dev) provides the Go toolchain, `golangci-lint` and
+`gopls` (see `mise.toml`):
+
 ```bash
-go build ./...       # build all packages
-go test ./...        # run tests
-go vet ./...         # static analysis
-./build.sh           # release-style build with version info
+mise trust && mise install   # once
+mise run check               # lint, tests and all release builds
+mise run build               # release-style build with version info
 ```
+
+Without mise, `go build ./...` and `go test ./...` work with Go 1.24 or newer.
 
 ## License
 

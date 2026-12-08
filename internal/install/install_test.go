@@ -59,6 +59,8 @@ func TestShellRCPath(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.shell, func(t *testing.T) {
 			t.Setenv("SHELL", tt.shell)
+			t.Setenv("ZDOTDIR", "")
+			t.Setenv("XDG_CONFIG_HOME", "")
 			got, err := shellRCPath()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("shellRCPath() error = %v; wantErr %v", err, tt.wantErr)

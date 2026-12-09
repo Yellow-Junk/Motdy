@@ -51,6 +51,6 @@ out values that go stale between hourly runs. */ -}}
  {{ brightWhite "■" }} {{ bold "USERS" }}  {{ .LoggedInUsers }}{{ with .Containers }}    {{ red "■" }} {{ bold "CONTAINERS" }}  {{ clip 40 . }}{{ end }}
 
 {{ red (repeat 12 "█") }}{{ yellow (repeat 5 "█") }}{{ brightWhite (repeat 3 "█") }}{{ red (repeat 52 "▀") }}
-{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+{{- range splitList "\n" (wrap 70 (or (tipLine) .RandomQuote)) }}
   {{ red "▌" }} {{ italic . }}
 {{- end }}

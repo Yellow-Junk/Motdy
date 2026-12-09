@@ -27,6 +27,7 @@ import (
 	"motdy/internal/reminder"
 	"motdy/internal/render"
 	"motdy/internal/sysinfo"
+	"motdy/internal/tips"
 )
 
 // Runner executes a shell command and returns its trimmed output.
@@ -181,6 +182,7 @@ func Run(o Options) error {
 	o.defaultRunner(cfg)
 
 	intervals := o.intervalReminders(cfg)
+	tip := o.todaysTip(cfg)
 
 	// Serve a fresh cached rendering without resolving anything — this is
 	// what keeps per-shell invocations instant.
@@ -191,7 +193,8 @@ func Run(o Options) error {
 		} else {
 			// The name picks the root template, so it is part of the identity.
 			// So are the due reminders: "motdy done" must show at once.
-			identity := fmt.Appendf(nil, "%s\x00%s\x00%v", templateName, templateData, intervals)
+			// So is the tip: "motdy tip known" must show at once too.
+			identity := fmt.Appendf(nil, "%s\x00%s\x00%v\x00%v", templateName, templateData, intervals, tip)
 			cachePath, key = p, o.cacheKey(cfg, identity, colorsEnabled)
 			if data, ok := readCache(p, key, ttl, o.Now()); ok {
 				return o.writeOutput(outputPath, data)
@@ -211,7 +214,7 @@ func Run(o Options) error {
 	due := sortItems(append(intervals, checks...))
 
 	var rendered bytes.Buffer
-	if err := writeMOTD(&rendered, tmpl, vars, due, colorsEnabled); err != nil {
+	if err := writeMOTD(&rendered, tmpl, vars, due, tip, colorsEnabled); err != nil {
 		return err
 	}
 
@@ -225,12 +228,12 @@ func Run(o Options) error {
 
 // writeMOTD renders the template, adding the due reminders at the end unless
 // the template lists them itself.
-func writeMOTD(rendered *bytes.Buffer, tmpl *template.Template, vars map[string]string, due []reminder.Item, colorsEnabled bool) error {
+func writeMOTD(rendered *bytes.Buffer, tmpl *template.Template, vars map[string]string, due []reminder.Item, tip *config.Tip, colorsEnabled bool) error {
 	listed := false
 	tmpl.Funcs(template.FuncMap{"reminders": func() []reminder.Item {
 		listed = true
 		return due
-	}})
+	}, "tip": func() *config.Tip { return tip }, "tipLine": func() string { return tips.Fit(tips.Line(tip), 60) }})
 	if err := render.Execute(tmpl, rendered, vars); err != nil {
 		return err
 	}

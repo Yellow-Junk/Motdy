@@ -15,7 +15,7 @@ It's nothing special, there are probably easier and handier ways to do this but 
 - **Extensible**: map any shell command's output to a template variable via `commands`, `weekday_commands` and `dynamic_commands`.
 - **Templating engine**: Go's `text/template` with the full [Sprig](https://masterminds.github.io/sprig/) function set plus ANSI color helpers.
 - **Colors**: style output easily with `{{ red .Var }}`, `{{ bold .Var }}`, `{{ color "bold,cyan" .Var }}`, etc. Respects `NO_COLOR`.
-- **Built-in themes**: eleven ready-made templates (`default`, `brutalist`, `minimal`, `clean`, `retro`, `cyberpunk`, `sunset`) selectable right from the config — no file copying needed.
+- **Built-in themes**: eleven ready-made templates (`default`, `brutalist`, `clean`, `cyberpunk`, `fresh`, `military`, `minimal`, `monkeypark`, `onepiece`, `retro`, `sunset`) selectable right from the config — no file copying needed.
 - **Config in your favorite format**: JSON, YAML or TOML, selected by file extension.
 - **Fast**: built-ins don't spawn processes; the compiled binary is statically linked.
 
@@ -165,6 +165,36 @@ check through `systemd-run --user` for this reason.
 
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
+
+### Tips
+
+A personal cheat sheet for things you tend to forget. One tip is shown per day,
+the same one in every shell:
+
+```yaml
+tips:
+  - text: Find the biggest files here
+    command: du -ah . | sort -h | tail
+  - text: Follow a service's log
+    command: journalctl -fu <unit>
+```
+
+```bash
+motdy tip                       # today's tip
+motdy tip list                  # all tips with their ids
+motdy tip known [id]            # you know it now: stop showing it (default: today's)
+motdy tip add "text" "command"  # append to your YAML config, comments kept
+```
+
+The built-in themes show the tip where they show a quote, and fall back to the
+quote when you have no tips. In your own templates use `{{ with tip }}{{ .Text }}
+{{ .Command }}{{ end }}`, or `{{ tipLine }}` for one line (words over 60
+characters are shortened). Learned tips are remembered per config under
+`~/.local/state/motdy/`, and `motdy -purge uninstall` removes them. `tip add`
+changes nothing but the list: it checks that the rest of the config still
+reads exactly the same, and otherwise (for `tips: []`, one-line `{...}` configs,
+or existing tips written as multi-line `|` blocks that end in a `#` line) it
+refuses and tells you to add the tip yourself.
 
 ### Live mode
 

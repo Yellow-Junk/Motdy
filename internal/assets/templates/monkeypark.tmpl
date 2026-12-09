@@ -48,6 +48,6 @@
  {{ brightGreen "keepers" }} {{ .LoggedInUsers }}{{ with .Containers }}    {{ brightGreen "containers" }} {{ clip 40 . }}{{ end }}
 
 {{ green (repeat 13 "░▒▒▓▓ ") }}
-{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+{{- range splitList "\n" (wrap 70 (or (tipLine) .RandomQuote)) }}
   {{ italic . }}
 {{- end }}

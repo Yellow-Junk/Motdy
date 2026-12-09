@@ -21,6 +21,9 @@ func TestForget(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.write("cache/motdy/motd", "x")
+	if err := TipKnown(withTips(e), ""); err != nil {
+		t.Fatal(err)
+	}
 	e.write("state/unrelated", "x")
 
 	left := func() []string {
@@ -33,7 +36,7 @@ func TestForget(t *testing.T) {
 	if err := Forget(e.options(), false); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); len(got) != 2 { // reminders and unrelated
+	if got := left(); len(got) != 3 { // reminders, learned tips and unrelated
 		t.Errorf("left: %v", got)
 	}
 	if _, err := os.Stat(cache); err == nil {
@@ -42,7 +45,7 @@ func TestForget(t *testing.T) {
 	if err := Forget(e.options(), true); err != nil {
 		t.Fatal(err)
 	}
-	if got := left(); len(got) != 1 || got[0] != "unrelated" {
+	if got := left(); len(got) != 1 || got[0] != "unrelated" { // learned tips go with "done" records
 		t.Errorf("left after purging: %v", got)
 	}
 }
@@ -55,4 +58,9 @@ func TestForgetErrors(t *testing.T) {
 	if err := Forget(o, true); err == nil {
 		t.Error("expected an error without a home directory")
 	}
+}
+
+func withTips(e *liveEnv) Options {
+	e.configure("tips:\n  - text: one\nreminders:\n  nvim:\n    every: 1d\n")
+	return e.options()
 }

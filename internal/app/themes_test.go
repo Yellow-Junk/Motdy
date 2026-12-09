@@ -152,3 +152,31 @@ func TestThemes_UnknownUsage(t *testing.T) {
 		})
 	}
 }
+
+// A tip takes the quote's place. Poster themes also keep to 80 columns, even
+// for tips with long words, which cannot be wrapped.
+func TestThemes_ShowTheTip(t *testing.T) {
+	poster := map[string]bool{}
+	names := []string{"default", "clean", "minimal", "retro", "sunset"}
+	for theme := range themes {
+		names = append(names, theme)
+		poster[theme] = true
+	}
+	words := strings.Repeat("é· ", 60)
+	token := strings.Repeat("x", 200)
+	for _, theme := range names {
+		t.Run(theme, func(t *testing.T) {
+			out := renderTheme(t, theme, "tips:\n  - text: Find big files\n    command: du -ah | sort -h\n")
+			wantAll(t, out, "Find big files", "du -ah | sort -h")
+			if strings.Contains(out, "Abelson") {
+				t.Errorf("the quote is still shown:\n%s", out)
+			}
+			if poster[theme] {
+				checkLines(t, out)
+				for _, long := range []string{words, token} {
+					checkLines(t, renderTheme(t, theme, "tips:\n  - text: "+long+"\n    command: "+long+"\n"))
+				}
+			}
+		})
+	}
+}

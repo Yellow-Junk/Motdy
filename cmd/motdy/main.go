@@ -40,6 +40,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.Usage = func() {
 		_, _ = fmt.Fprint(stderr, "Usage:\n  motdy [flags]              generate the MOTD\n"+
 			"  motdy [flags] done <name>  record that you did a reminder\n"+
+			"  motdy [flags] tip [list | known [id] | add <text> [command]]\n"+
+			"                             today's tip from your cheat sheet\n"+
 			"  motdy [flags] install      install, and set up how motdy runs\n"+
 			"  motdy [flags] uninstall    remove what install set up (-purge: config too)\n"+
 			"\nLive mode (flags go before the command):\n"+
@@ -147,14 +149,36 @@ func runCommand(options app.Options, args []string, stdout io.Writer) error {
 		}
 		return run(options)
 	}
+	if args[0] == "tip" {
+		return runTip(options, args[1:])
+	}
 	if args[0] != "done" {
-		return fmt.Errorf("unknown command %q (use install, uninstall, done, refresh, show or status)", args[0])
+		return fmt.Errorf("unknown command %q (use install, uninstall, done, tip, refresh, show or status)", args[0])
 	}
 	if err := app.Done(options, args[1:]...); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintf(stdout, "Marked done: %s\n", strings.Join(args[1:], ", "))
 	return err
+}
+
+// runTip handles "motdy tip ...".
+func runTip(options app.Options, args []string) error {
+	sub, rest := "", []string(nil)
+	if len(args) > 0 {
+		sub, rest = args[0], args[1:]
+	}
+	switch {
+	case sub == "":
+		return app.Tip(options)
+	case sub == "list" && len(rest) == 0:
+		return app.TipList(options)
+	case sub == "known" && len(rest) <= 1:
+		return app.TipKnown(options, strings.Join(rest, ""))
+	case sub == "add" && (len(rest) == 1 || len(rest) == 2):
+		return app.TipAdd(options, rest[0], strings.Join(rest[1:], ""))
+	}
+	return fmt.Errorf("usage: motdy tip [list | known [id] | add <text> [command]]")
 }
 
 // listVariables prints the built-in template variables and their meaning.

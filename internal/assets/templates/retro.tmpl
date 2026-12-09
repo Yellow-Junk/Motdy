@@ -38,4 +38,4 @@
 {{- if .DailyTask }}
   {{ green ">>>" }} {{ bold .DailyTask }}
 {{- end }}
-  {{ dim (printf "\"%s\"" .RandomQuote) }}
+  {{ dim (printf "\"%s\"" (or (tipLine) .RandomQuote)) }}

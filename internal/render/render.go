@@ -12,6 +12,7 @@ import (
 	"github.com/Masterminds/sprig/v3"
 
 	"motdy/internal/color"
+	"motdy/internal/config"
 	"motdy/internal/reminder"
 )
 
@@ -23,6 +24,8 @@ func FuncMap(colorsEnabled bool) template.FuncMap {
 	funcs["clip"] = clip
 	// Placeholder so templates parse; the app supplies the due reminders.
 	funcs["reminders"] = func() []reminder.Item { return nil }
+	funcs["tip"] = func() *config.Tip { return nil }
+	funcs["tipLine"] = func() string { return "" }
 	for name, fn := range color.FuncMap(colorsEnabled) {
 		funcs[name] = fn
 	}

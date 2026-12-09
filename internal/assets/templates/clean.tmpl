@@ -31,4 +31,4 @@
 {{ color $b "  │" }}  {{ dim (printf "%-10s" "focus") }} {{ color $a (printf "%-56s" (abbrev 56 .DailyTask)) }} {{ color $b "│" }}
 {{- end }}
 {{ color $b "  ╰──────────────────────────────────────────────────────────────────────╯" }}
-  {{ dim (italic (printf "%q" .RandomQuote)) }}
+  {{ dim (italic (printf "%q" (or (tipLine) .RandomQuote))) }}

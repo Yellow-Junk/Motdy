@@ -166,6 +166,24 @@ check through `systemd-run --user` for this reason.
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
 
+### Recipes
+
+`motdy recipes` lists ready-made reminders, and `motdy recipes add <name>`
+writes one into your config (YAML only; comments and layout are kept, and
+nothing is written if the edit cannot be verified):
+
+| Recipe | Reminds you when |
+|---|---|
+| `reboot-required` | a reboot is pending (`needs-restarting`, or Debian's marker file) |
+| `security-updates` | security updates are waiting (dnf or apt) |
+| `failed-units` | systemd units, system or user, have failed |
+| `disk-full` | the root filesystem is 90% full or more |
+| `mise-outdated` | tools managed by mise have newer versions |
+| `git-unpushed` | repositories under `~/Development` (or `$MOTDY_GIT_DIR`) have commits that are not pushed |
+
+The checks are plain shell, shown in the config, so you can read and change
+them. They do nothing when their tool is not installed.
+
 ### Live mode
 
 ```bash

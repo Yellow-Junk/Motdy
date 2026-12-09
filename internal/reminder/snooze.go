@@ -4,9 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/big"
 	"os"
 	"path/filepath"
-	"strconv"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -36,12 +37,24 @@ func (sn Snooze) Hides(now time.Time, detail string, watch bool) bool {
 	if current == "" { // nothing due: nothing to show anyway
 		return true
 	}
-	a, errA := strconv.Atoi(was)
-	b, errB := strconv.Atoi(current)
-	if errA == nil && errB == nil {
-		return b <= a
+	if a, ok := parseNumber(was); ok {
+		if b, ok := parseNumber(current); ok {
+			return b.Cmp(a) <= 0
+		}
 	}
 	return was == current
+}
+
+// plainNumber is a count or a decimal reading, such as "22" or "2.50".
+var plainNumber = regexp.MustCompile(`^[+-]?[0-9]{1,30}(\.[0-9]{1,30})?$`)
+
+// parseNumber reads a plain number exactly, so big counts and decimals compare
+// without rounding.
+func parseNumber(s string) (*big.Rat, bool) {
+	if !plainNumber.MatchString(s) {
+		return nil, false
+	}
+	return new(big.Rat).SetString(s)
 }
 
 func (s State) snoozePath(name string) (string, error) {

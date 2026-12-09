@@ -41,6 +41,7 @@ func Snooze(o Options, name string, duration ...string) error {
 			return err
 		}
 		_, err := fmt.Fprintf(o.Stdout, "Snooze cancelled for %s\n", name)
+		o.refreshOutput(cfg, "snooze cancelled")
 		return err
 	}
 	interval, err := reminder.ParseInterval(length)
@@ -56,6 +57,7 @@ func Snooze(o Options, name string, duration ...string) error {
 		return fmt.Errorf("snooze %q: %w", name, err)
 	}
 	_, err = fmt.Fprintf(o.Stdout, "Snoozed %s until %s\n", name, sn.Until.Format("Monday, January 2, 15:04"))
+	o.refreshOutput(cfg, "snoozed")
 	return err
 }
 

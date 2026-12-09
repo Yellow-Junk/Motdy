@@ -117,3 +117,29 @@ func TestHides(t *testing.T) {
 		}
 	}
 }
+
+func TestHidesComparesDecimalReadingsAsNumbers(t *testing.T) {
+	until := t0.Add(time.Hour)
+	for _, tt := range []struct {
+		baseline, detail string
+		hide             bool
+	}{
+		{"2.5", "1.5", true},
+		{"2.5", "2.50", true},
+		{"2.5", "2.6", false},
+		{"2", "1.5", true},
+		{"2", "2.5", false},
+		{"2.5", "2", true},
+		{"0.9", "0.10", true},
+		{"9007199254740993", "9007199254740993", true},
+		{"9007199254740993", "9007199254740994", false},
+		{"1e3", "999", false}, // not a plain number: compared as text
+		{"NaN", "NaN", true},
+		{"3 pending", "2 pending", false}, // text is only compared for equality
+	} {
+		sn := Snooze{Until: until, Baseline: tt.baseline}
+		if got := sn.Hides(t0, tt.detail, true); got != tt.hide {
+			t.Errorf("%q then %q: Hides = %v, want %v", tt.baseline, tt.detail, got, tt.hide)
+		}
+	}
+}

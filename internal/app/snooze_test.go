@@ -84,6 +84,7 @@ func TestSnoozeDurationAndCancel(t *testing.T) {
 
 func TestSnoozedCheckComesBackWhenItGrows(t *testing.T) {
 	e := snoozeEnv(t, "22")
+	live(t, e) // so that snoozing does not rewrite a file, which runs the checks
 	e.refresh()
 	if err := e.snooze("updates"); err != nil {
 		t.Fatal(err)
@@ -113,6 +114,7 @@ func TestSnoozedCheckComesBackWhenItGrows(t *testing.T) {
 
 func TestSnoozeRunsTheCheckWhenThereIsNoSnapshot(t *testing.T) {
 	e := snoozeEnv(t, "22")
+	live(t, e)
 	if err := e.snooze("updates"); err != nil {
 		t.Fatal(err)
 	}
@@ -135,6 +137,13 @@ func TestSnoozeRunsTheCheckWhenThereIsNoSnapshot(t *testing.T) {
 	}
 	if show, _ := e.shown(); strings.Contains(show, "updates") {
 		t.Errorf("a failing check was not snoozed: %q", show)
+	}
+}
+
+func live(t *testing.T, e *liveEnv) {
+	t.Helper()
+	if err := SetLive(e.options(), true); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -260,5 +269,60 @@ func TestAnInvalidlyNamedReminderIsListedWithoutSnoozeNoise(t *testing.T) {
 	}
 	if err := e.snooze("bad name"); err == nil {
 		t.Error("a reminder with an unusable name cannot be snoozed")
+	}
+}
+
+// A MOTD file that new shells print must follow a snooze, as it follows "done".
+func TestSnoozeRefreshesTheMOTDFile(t *testing.T) {
+	e := snoozeEnv(t, "22")
+	if err := Run(e.options()); err != nil {
+		t.Fatal(err)
+	}
+	if got := readMOTD(t, e); !strings.Contains(got, "nvim") || !strings.Contains(got, "updates") {
+		t.Fatalf("to begin with: %q", got)
+	}
+	if err := e.snooze("nvim"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readMOTD(t, e); strings.Contains(got, "nvim") || !strings.Contains(got, "updates") {
+		t.Errorf("after snoozing: %q", got)
+	}
+	if err := e.snooze("nvim", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readMOTD(t, e); !strings.Contains(got, "nvim") {
+		t.Errorf("after cancelling: %q", got)
+	}
+
+	// Live mode does not read the file, and an explicit output is still honoured.
+	if err := SetLive(e.options(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.snooze("nvim"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readMOTD(t, e); !strings.Contains(got, "nvim") {
+		t.Errorf("live mode rewrote the file: %q", got)
+	}
+	o := e.options()
+	o.OutputPath = filepath.Join(e.dir, "named")
+	if err := Snooze(o, "nvim"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(o.OutputPath); err != nil {
+		t.Errorf("an explicit output must be written: %v", err)
+	}
+}
+
+// A failed refresh is not a failed snooze.
+func TestSnoozeSurvivesAFailedRefresh(t *testing.T) {
+	e := snoozeEnv(t, "22")
+	e.write("config.yaml", "template: "+filepath.Join(e.dir, "missing.tmpl")+"\noutput: "+filepath.Join(e.dir, "motd")+"\n"+snoozeConfig)
+	err := e.snooze("nvim")
+	if err != nil {
+		t.Fatalf("the snooze itself worked: %v", err)
+	}
+	if !strings.Contains(e.errOut.String(), "could not refresh") {
+		t.Errorf("stderr: %q", e.errOut.String())
 	}
 }

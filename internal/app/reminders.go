@@ -201,10 +201,19 @@ func Done(o Options, names ...string) error {
 		}
 	}
 
-	if output, err := resolvePath("output", o.OutputPath, cfg.Output); err == nil && output != "-" && (o.OutputPath != "" || !o.isLive()) {
-		if err := Run(o); err != nil {
-			o.warnf("marked done, but could not refresh the MOTD: %v", err)
-		}
-	}
+	o.refreshOutput(cfg, "marked done")
 	return nil
+}
+
+// refreshOutput rewrites the MOTD file after a change, so that shells that
+// print it do not keep nagging. Live mode does not read the file, unless one
+// was named. A failure only costs the refresh: what happened is not undone.
+func (o *Options) refreshOutput(cfg *config.Config, what string) {
+	output, err := resolvePath("output", o.OutputPath, cfg.Output)
+	if err != nil || output == "-" || (o.OutputPath == "" && o.isLive()) {
+		return
+	}
+	if err := Run(*o); err != nil {
+		o.warnf("%s, but could not refresh the MOTD: %v", what, err)
+	}
 }

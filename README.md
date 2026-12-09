@@ -191,8 +191,10 @@ quote when you have no tips. In your own templates use `{{ with tip }}{{ .Text }
 {{ .Command }}{{ end }}`, or `{{ tipLine }}` for one line (words over 60
 characters are shortened). Learned tips are remembered per config under
 `~/.local/state/motdy/`, and `motdy -purge uninstall` removes them. `tip add`
-refuses a config layout it cannot edit safely, such as `tips: []`, and tells you
-to add the tip yourself.
+changes nothing but the list: it checks that the rest of the config still
+reads exactly the same, and otherwise (for `tips: []`, one-line `{...}` configs,
+or existing tips written as multi-line `|` blocks that end in a `#` line) it
+refuses and tells you to add the tip yourself.
 
 ### Live mode
 

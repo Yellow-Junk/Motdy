@@ -180,7 +180,7 @@ func Run(o Options) error {
 
 	o.defaultRunner(cfg)
 
-	intervals := o.intervalReminders(cfg)
+	intervals := o.withoutSnoozed(cfg, o.intervalReminders(cfg))
 
 	// Serve a fresh cached rendering without resolving anything — this is
 	// what keeps per-shell invocations instant.
@@ -191,7 +191,7 @@ func Run(o Options) error {
 		} else {
 			// The name picks the root template, so it is part of the identity.
 			// So are the due reminders: "motdy done" must show at once.
-			identity := fmt.Appendf(nil, "%s\x00%s\x00%v", templateName, templateData, intervals)
+			identity := fmt.Appendf(nil, "%s\x00%s\x00%v\x00%s", templateName, templateData, intervals, o.snoozeIdentity(cfg))
 			cachePath, key = p, o.cacheKey(cfg, identity, colorsEnabled)
 			if data, ok := readCache(p, key, ttl, o.Now()); ok {
 				return o.writeOutput(outputPath, data)
@@ -208,7 +208,7 @@ func Run(o Options) error {
 	}()
 	vars, _ := o.collect(tmpl, cfg)
 	wg.Wait()
-	due := sortItems(append(intervals, checks...))
+	due := sortItems(append(intervals, o.withoutSnoozed(cfg, checks)...))
 
 	var rendered bytes.Buffer
 	if err := writeMOTD(&rendered, tmpl, vars, due, colorsEnabled); err != nil {

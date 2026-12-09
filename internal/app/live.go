@@ -206,7 +206,7 @@ func (o *Options) dueFromSnapshot(cfg *config.Config, s snapshot.Snapshot, found
 			due = append(due, item(name, r, check.Detail))
 		}
 	}
-	due = sortItems(due)
+	due = o.withoutSnoozed(cfg, sortItems(due))
 
 	gathers := len(s.Checks)+len(s.Vars)+len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0
 	if age := o.Now().Sub(s.Taken); found && gathers && age > staleAfter {

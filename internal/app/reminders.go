@@ -119,15 +119,7 @@ func (o *Options) runChecks(cfg *config.Config) map[string]string {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out, err := o.Runner(r.Check)
-			detail, _, _ := strings.Cut(out, "\n")
-			switch {
-			case err != nil:
-				o.warnf("check for reminder %q failed: %v", name, err)
-				detail = "check failed"
-			case detail == "0":
-				detail = ""
-			}
+			detail := o.runCheck(name, r)
 			mu.Lock()
 			defer mu.Unlock()
 			details[name] = detail
@@ -135,6 +127,21 @@ func (o *Options) runChecks(cfg *config.Config) map[string]string {
 	}
 	wg.Wait()
 	return details
+}
+
+// runCheck runs one check: empty when it prints nothing or "0", "check failed"
+// when it fails, else its first line.
+func (o *Options) runCheck(name string, r config.Reminder) string {
+	out, err := o.Runner(r.Check)
+	detail, _, _ := strings.Cut(out, "\n")
+	switch {
+	case err != nil:
+		o.warnf("check for reminder %q failed: %v", name, err)
+		return "check failed"
+	case detail == "0":
+		return ""
+	}
+	return detail
 }
 
 func sortItems(items []reminder.Item) []reminder.Item {
@@ -187,6 +194,10 @@ func Done(o Options, names ...string) error {
 	for _, name := range names {
 		if err := state.MarkDone(name, o.Now()); err != nil {
 			return fmt.Errorf("mark %q done: %w", name, err)
+		}
+		// Doing it ends any wait to be reminded of it.
+		if err := state.ClearSnooze(name); err != nil {
+			return fmt.Errorf("end the snooze of %q: %w", name, err)
 		}
 	}
 

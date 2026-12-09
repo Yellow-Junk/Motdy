@@ -59,6 +59,9 @@ type State struct{ Dir string }
 // validName keeps reminder names usable as file names.
 var validName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
+// ValidName reports whether name can be used for a reminder's records.
+func ValidName(name string) bool { return validName.MatchString(name) }
+
 func (s State) path(name string) (string, error) {
 	if !validName.MatchString(name) {
 		return "", fmt.Errorf("invalid reminder name %q: use letters, digits, - and _", name)

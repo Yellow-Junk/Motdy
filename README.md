@@ -35,15 +35,37 @@ Motdy includes a built-in installer that copies the binary, writes a default
 config and template, and sets up how motdy runs:
 
 ```bash
-./motdy --install
+./motdy install                      # asks how motdy should run
+./motdy -mode live -theme onepiece -interval 30m install
 ```
 
-By default, the installer will:
+Flags go before the command. By default, the installer will:
 
 1. Copy the binary to `~/.local/bin/motdy`
 2. Create a default config at `~/.config/motdy/config.yaml`
 3. Create a default template at `~/.config/motdy/template.tmpl`
-4. Ask how motdy should run: an `@hourly` cron job (the default), your shell startup file, both (`cron-shell`: cron updates the file and new shells print it), [live mode](#live-mode), or neither
+4. Ask how motdy should run: [live mode](#live-mode) (the default), an `@hourly` cron job, your shell startup file, both (`cron-shell`: cron updates the file and new shells print it), or neither
+
+Without a terminal (no input), it takes the default, live mode.
+
+`-theme` selects a [built-in template](#built-in-templates), also in an existing
+YAML config. `-interval` sets how often live mode refreshes: minutes that divide
+an hour (`1m` to `30m`), or `1h`, `2h`, `3h`, `4h`, `6h`, `8h`, `12h`.
+Reinstalling without it keeps your setting. `-install-bin`, `-install-config`
+and `-install-template` change where things go.
+
+### Uninstall
+
+```bash
+motdy uninstall           # asks first; -force skips the question
+motdy -purge uninstall    # also removes config, template and "done" records
+```
+
+This removes the refresh timer and service, motdy's shell entries and cron jobs,
+saved results and the binary. Lines and cron jobs you wrote yourself are left in
+place and pointed out. A cron job from motdy 0.3.0 carries no marker, so you are
+shown it and asked (default: keep). A file at the binary path that is not a motdy
+build is never deleted. Pass the same `-install-*` flags you installed with.
 
 Upgrading from 0.3.0: existing JSON configs and templates keep working. Re-running
 the installer writes the new `config.yaml` and `template.tmpl` and repoints the

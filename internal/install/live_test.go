@@ -278,11 +278,11 @@ func TestNoneModeLeavesTheTimer(t *testing.T) {
 	}
 }
 
-func TestLiveModeIsOfferedAndHonoursXDGConfigHome(t *testing.T) {
+func TestLiveModeHonoursXDGConfigHome(t *testing.T) {
 	s := newLiveSandbox(t)
 	xdg := filepath.Join(s.home, "xdg")
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	s.mustInstall(t, "", "5\n")
+	s.mustInstall(t, "live", "")
 	if !exists(filepath.Join(xdg, "systemd", "user", "motdy-refresh.timer")) {
 		t.Errorf("output: %s", s.out.String())
 	}

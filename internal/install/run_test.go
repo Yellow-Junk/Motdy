@@ -227,7 +227,7 @@ func TestCronWriteFailures(t *testing.T) {
 	}
 
 	t.Setenv("FAKE_CRON_MODE", "writefail")
-	write(t, s.crontab, "@hourly "+filepath.Join(s.home, "bin", "motdy")+" -config x\n")
+	write(t, s.crontab, rcMarker+"\n@hourly "+filepath.Join(s.home, "bin", "motdy")+" -config x\n")
 	if err := Run(s.options("shell", "n\nn\ny\n")); err != nil {
 		t.Fatalf("a failed cron removal is not fatal: %v", err)
 	}
@@ -470,7 +470,7 @@ func TestWrappedCronJobsAreKept(t *testing.T) {
 			t.Errorf("%s mode changed a wrapped job: %q", mode, got)
 		}
 	}
-	if !strings.Contains(s.out.String(), "after other commands") {
+	if !strings.Contains(s.out.String(), "hand-written cron job also runs motdy") {
 		t.Errorf("expected a notice: %s", s.out.String())
 	}
 	if cronWraps("@daily cd /srv && /usr/bin/stat "+bin+"\n", bin) {

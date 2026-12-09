@@ -25,6 +25,9 @@ import (
 
 // staleAfter is how old a snapshot may be before it is reported: well beyond a
 // night of suspend, short enough to notice a dead timer.
+// staleItemName is the reminder-like item that says refreshes stopped.
+const staleItemName = "motdy-refresh"
+
 const staleAfter = 24 * time.Hour
 
 // SetLive records whether new shells run "motdy show" for this configuration,
@@ -211,7 +214,7 @@ func (o *Options) dueFromSnapshot(cfg *config.Config, s snapshot.Snapshot, found
 	gathers := len(s.Checks)+len(s.Vars)+len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0
 	if age := o.Now().Sub(s.Taken); found && gathers && age > staleAfter {
 		due = append(due, reminder.Item{
-			Name:    "motdy-refresh",
+			Name:    staleItemName,
 			Text:    "Background refresh",
 			Command: "motdy refresh",
 			Detail:  "last ran " + ago(age),

@@ -166,6 +166,21 @@ check through `systemd-run --user` for this reason.
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
 
+### Seeing every reminder
+
+`motdy reminders` lists them all, not only the due ones:
+
+```
+NAME             STATE    DETAIL                                   NEXT
+dnf-updates      due      22
+flatpak-updates  snoozed  until Fri Dec 11 15:00 (15)
+nvim-plugins     ok       last done 3 days ago                     Tue Dec 22
+```
+
+States are `due`, `ok`, `snoozed`, `unknown` (a check has not run yet) and
+`error` (a misconfigured reminder). It reads saved results and never runs a
+check, so it is instant, and it says when those results are old.
+
 ### Snooze
 
 A reminder you cannot act on today can be put off instead of ignored:

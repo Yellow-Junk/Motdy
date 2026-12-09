@@ -41,6 +41,14 @@ type Reminder struct {
 }
 
 // Config is the motdy configuration file structure.
+// Tip is something worth remembering, such as a handy command.
+type Tip struct {
+	// Text says what the tip is. Required.
+	Text string `json:"text" yaml:"text" toml:"text"`
+	// Command is the command it is about. motdy never runs it.
+	Command string `json:"command,omitempty" yaml:"command,omitempty" toml:"command,omitempty"`
+}
+
 type Config struct {
 	// Template is the path to the Go template used to render the MOTD.
 	Template string `json:"template" yaml:"template" toml:"template"`
@@ -59,6 +67,8 @@ type Config struct {
 	CacheFile string `json:"cache_file,omitempty" yaml:"cache_file,omitempty" toml:"cache_file,omitempty"`
 	// Reminders maps a name to something that is listed only when due.
 	Reminders map[string]Reminder `json:"reminders,omitempty" yaml:"reminders,omitempty" toml:"reminders,omitempty"`
+	// Tips is the personal cheat sheet: one is shown per day.
+	Tips []Tip `json:"tips,omitempty" yaml:"tips,omitempty" toml:"tips,omitempty"`
 	// Variables defines static template variables.
 	Variables map[string]string `json:"variables,omitempty" yaml:"variables,omitempty" toml:"variables,omitempty"`
 	// Commands maps template variable names to shell commands.
@@ -120,6 +130,11 @@ func Parse(data []byte, format Format) (*Config, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	for i, tip := range cfg.Tips {
+		if strings.TrimSpace(tip.Text) == "" {
+			return nil, fmt.Errorf("tip %d has no text", i+1)
+		}
 	}
 	return &cfg, nil
 }

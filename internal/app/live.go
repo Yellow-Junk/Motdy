@@ -154,7 +154,7 @@ func Show(o Options) error {
 	}
 
 	var rendered bytes.Buffer
-	if err := writeMOTD(&rendered, tmpl, vars, o.dueFromSnapshot(cfg, s, found), colorsEnabled); err != nil {
+	if err := writeMOTD(&rendered, tmpl, vars, o.dueFromSnapshot(cfg, s, found), o.todaysTip(cfg), colorsEnabled); err != nil {
 		return err
 	}
 	_, err = o.Stdout.Write(rendered.Bytes())

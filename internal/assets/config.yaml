@@ -81,6 +81,12 @@ reminders:
     command: nvim --headless "+Lazy! sync" +qa
     every: 14d
 
+# Tips: a cheat sheet, one shown per day. `motdy tip add "text" "command"`
+# appends here; `motdy tip known` stops showing a tip you have learned.
+# tips:
+#   - text: Find the biggest files here
+#     command: du -ah . | sort -h | tail
+
 # Commands that pick an implementation based on a switch value.
 # switch_var may reference any built-in variable (e.g. DistroID) or any
 # variable produced by `commands`.

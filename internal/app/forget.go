@@ -30,6 +30,13 @@ func Forget(o Options, all bool) error {
 		}
 	}
 	if all {
+		learned, err := o.knownTipsPath()
+		if err == nil {
+			err = os.Remove(learned)
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
 		state, err := o.state()
 		if err == nil {
 			err = os.RemoveAll(state.Dir)

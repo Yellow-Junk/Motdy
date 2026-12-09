@@ -50,6 +50,6 @@
    {{ dim "users " }}  {{ .LoggedInUsers }}{{ with .Containers }}    {{ dim "containers" }}  {{ clip 40 . }}{{ end }}
 
   {{ brightGreen "▔▔▔▔▔▔▔" }}{{ brightCyan "▔▔▔▔▔▔▔" }}
-{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+{{- range splitList "\n" (wrap 70 (or (tipLine) .RandomQuote)) }}
   {{ dim (italic .) }}
 {{- end }}

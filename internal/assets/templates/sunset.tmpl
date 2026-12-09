@@ -23,4 +23,4 @@
 {{- if .DailyTask }}
    {{ brightWhite "◆" }} {{ .DailyTask }}
 {{- end }}
-   {{ dim (italic (printf "%q" .RandomQuote)) }}
+   {{ dim (italic (printf "%q" (or (tipLine) .RandomQuote))) }}

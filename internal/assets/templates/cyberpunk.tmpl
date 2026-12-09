@@ -46,6 +46,6 @@
  {{ brightCyan "JACKED IN" }} {{ .LoggedInUsers }}{{ with .Containers }}   {{ brightCyan "CONTAINERS" }} {{ clip 40 . }}{{ end }}
 
 {{ magenta (repeat 26 "▓▒░") }}
-{{- range splitList "\n" (wrap 70 .RandomQuote) }}
+{{- range splitList "\n" (wrap 70 (or (tipLine) .RandomQuote)) }}
  {{ brightMagenta ">" }} {{ italic . }}
 {{- end }}

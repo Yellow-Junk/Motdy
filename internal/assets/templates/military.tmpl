@@ -51,6 +51,6 @@
  {{ bold "ON POST" }} {{ .LoggedInUsers }}{{ with .Containers }}    {{ bold "CONTAINERS" }} {{ clip 40 . }}{{ end }}
 
 {{ color "bg-yellow,black" (repeat 39 "▚▞") }}
-{{- range splitList "\n" (wrap 66 .RandomQuote) }}
+{{- range splitList "\n" (wrap 66 (or (tipLine) .RandomQuote)) }}
  {{ dim "INTERCEPT:" }} {{ . }}
 {{- end }}

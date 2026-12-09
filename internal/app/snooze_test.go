@@ -326,3 +326,26 @@ func TestSnoozeSurvivesAFailedRefresh(t *testing.T) {
 		t.Errorf("stderr: %q", e.errOut.String())
 	}
 }
+
+// Crossing a snooze's end must change what a cached run shows, well before
+// the cache itself expires.
+func TestCachedRunShowsTheReminderWhenTheSnoozeEnds(t *testing.T) {
+	e := newLiveEnv(t, listing, snoozeConfig+"cache_ttl: 3h\n")
+	e.commands["count-updates"] = "22"
+	read := func() string {
+		if err := Run(e.options()); err != nil {
+			t.Fatal(err)
+		}
+		return readMOTD(t, e)
+	}
+	if err := e.snooze("updates", "1h"); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); strings.Contains(got, "updates") {
+		t.Fatalf("snoozed: %q", got)
+	}
+	e.now = e.now.Add(61 * time.Minute)
+	if got := read(); !strings.Contains(got, "[updates: 22]") {
+		t.Errorf("the snooze has ended but a cached run still hides it: %q", got)
+	}
+}

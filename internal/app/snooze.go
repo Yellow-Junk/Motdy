@@ -99,7 +99,7 @@ func (o *Options) withoutSnoozed(cfg *config.Config, items []reminder.Item) []re
 	return kept
 }
 
-// snoozeIdentity summarizes every snooze, so that a cached rendering is not
+// snoozeIdentity summarizes every active snooze, so that a cached rendering is not
 // served after one changes.
 func (o *Options) snoozeIdentity(cfg *config.Config) string {
 	state, err := o.state()
@@ -111,7 +111,8 @@ func (o *Options) snoozeIdentity(cfg *config.Config) string {
 		if !reminder.ValidName(name) {
 			continue
 		}
-		if sn, ok, _ := state.GetSnooze(name); ok {
+		// An ended snooze hides nothing, so it must not keep the key the same.
+		if sn, ok, _ := state.GetSnooze(name); ok && o.Now().Before(sn.Until) {
 			parts = append(parts, fmt.Sprintf("%s=%d|%s", name, sn.Until.Unix(), sn.Baseline))
 		}
 	}

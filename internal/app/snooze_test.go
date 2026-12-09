@@ -127,7 +127,9 @@ func TestSnoozeRunsTheCheckWhenThereIsNoSnapshot(t *testing.T) {
 	// A broken check is snoozed as broken.
 	e.failing["count-updates"] = true
 	e.refresh()
-	os.Remove(mustSnapshot(t, e))
+	if err := os.Remove(mustSnapshot(t, e)); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.snooze("updates"); err != nil {
 		t.Fatal(err)
 	}

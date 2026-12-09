@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
 	"time"
@@ -25,6 +26,38 @@ import (
 
 // staleAfter is how old a snapshot may be before it is reported: well beyond a
 // night of suspend, short enough to notice a dead timer.
+// refreshCommand is the command that refreshes the results of this config:
+// results are kept per config, so a non-default one must be named. Only
+// "motdy reminders" prints it: the MOTD's own hint stays short, as themes clip
+// long lines.
+func (o *Options) refreshCommand() string {
+	if o.ConfigPath == config.DefaultPath() {
+		return "motdy refresh"
+	}
+	// Not filepath.Abs: it cleans, and "link/../x" is not "x" once link is
+	// followed, as loading the config does.
+	path := o.ConfigPath
+	if !filepath.IsAbs(path) {
+		if wd, err := os.Getwd(); err == nil {
+			path = wd + string(filepath.Separator) + path
+		}
+	}
+	return "motdy -config " + shellWord(path) + " refresh"
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// shellWord quotes s for a POSIX shell, only when it needs it.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// staleItemName is the reminder-like item that says refreshes stopped.
+const staleItemName = "motdy-refresh"
+
 const staleAfter = 24 * time.Hour
 
 // SetLive records whether new shells run "motdy show" for this configuration,
@@ -211,7 +244,7 @@ func (o *Options) dueFromSnapshot(cfg *config.Config, s snapshot.Snapshot, found
 	gathers := len(s.Checks)+len(s.Vars)+len(cfg.Commands)+len(cfg.WeekdayCommands)+len(cfg.DynamicCommands) > 0
 	if age := o.Now().Sub(s.Taken); found && gathers && age > staleAfter {
 		due = append(due, reminder.Item{
-			Name:    "motdy-refresh",
+			Name:    staleItemName,
 			Text:    "Background refresh",
 			Command: "motdy refresh",
 			Detail:  "last ran " + ago(age),

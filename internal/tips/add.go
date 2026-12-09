@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 
@@ -20,8 +21,8 @@ var itemStart = regexp.MustCompile(`^([ \t]*)- `)
 
 // Add appends a tip to the YAML config, leaving the rest of the file, comments
 // included, as it is. Editing text cannot cover every YAML shape, so the
-// result is checked and nothing is written unless it holds exactly one more
-// tip.
+// result is checked and nothing is written unless the config comes out the
+// same, plus the one new tip.
 func Add(path string, tip config.Tip) error {
 	yourself := fmt.Errorf("add it to %s yourself", path)
 	if strings.TrimSpace(tip.Text) == "" || strings.ContainsAny(tip.Text+tip.Command, "\r\n") {
@@ -93,8 +94,12 @@ func Add(path string, tip config.Tip) error {
 	}
 	edited := []byte(strings.Join(out, "\n") + "\n")
 
+	// Everything must come out as it went in, plus the new tip: text that only
+	// looks like a comment, such as the end of a block scalar, is not safe.
+	want := *before
+	want.Tips = append(append([]config.Tip{}, before.Tips...), tip)
 	after, err := config.Parse(edited, config.FormatYAML)
-	if err != nil || len(after.Tips) != len(before.Tips)+1 || after.Tips[len(after.Tips)-1] != tip {
+	if err != nil || !reflect.DeepEqual(*after, want) {
 		return fmt.Errorf("the file has a layout this cannot edit: %w", yourself)
 	}
 	return os.WriteFile(path, edited, 0o644)

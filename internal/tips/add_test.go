@@ -136,3 +136,42 @@ func TestAddLongTips(t *testing.T) {
 		t.Errorf("tips = %+v", got)
 	}
 }
+
+// Text that looks like a comment but is part of a block scalar must survive.
+func TestAddNeverChangesExistingTips(t *testing.T) {
+	for _, original := range []string{
+		"tips:\n  - text: |\n      first line\n      # not a comment\n",
+		"tips:\n  - text: a\n    command: |\n      echo hi\n      # still the command\nreminders: {}\n",
+		"tips:\n  - text: >\n      folded\n\n      # trailing\n\n",
+	} {
+		path := writeConfig(t, "c.yaml", original)
+		before := tipsOf(t, path)
+		err := Add(path, config.Tip{Text: "new"})
+		if data, _ := os.ReadFile(path); err == nil {
+			// Accepted only if every existing tip is exactly as it was.
+			got := tipsOf(t, path)
+			if len(got) != len(before)+1 || got[len(got)-1].Text != "new" {
+				t.Errorf("%q: tips = %+v", original, got)
+			}
+			for i := range before {
+				if got[i] != before[i] {
+					t.Errorf("%q: tip %d changed from %+v to %+v", original, i, before[i], got[i])
+				}
+			}
+		} else if string(data) != original {
+			t.Errorf("%q: refused but changed to %q", original, data)
+		}
+	}
+}
+
+func TestAddNeverChangesOtherSettings(t *testing.T) {
+	original := "tips:\n  - text: a\ncache_ttl: 5m\nvariables:\n  Greeting: hi\n"
+	path := writeConfig(t, "c.yaml", original)
+	if err := Add(path, config.Tip{Text: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil || cfg.CacheTTL != "5m" || cfg.Variables["Greeting"] != "hi" || len(cfg.Tips) != 2 {
+		t.Errorf("%+v, %v", cfg, err)
+	}
+}

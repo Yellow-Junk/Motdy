@@ -27,14 +27,20 @@ import (
 // staleAfter is how old a snapshot may be before it is reported: well beyond a
 // night of suspend, short enough to notice a dead timer.
 // refreshCommand is the command that refreshes the results of this config:
-// results are kept per config, so a non-default one must be named.
+// results are kept per config, so a non-default one must be named. Only
+// "motdy reminders" prints it: the MOTD's own hint stays short, as themes clip
+// long lines.
 func (o *Options) refreshCommand() string {
 	if o.ConfigPath == config.DefaultPath() {
 		return "motdy refresh"
 	}
-	path, err := filepath.Abs(o.ConfigPath)
-	if err != nil {
-		path = o.ConfigPath
+	// Not filepath.Abs: it cleans, and "link/../x" is not "x" once link is
+	// followed, as loading the config does.
+	path := o.ConfigPath
+	if !filepath.IsAbs(path) {
+		if wd, err := os.Getwd(); err == nil {
+			path = wd + string(filepath.Separator) + path
+		}
 	}
 	return "motdy -config " + shellWord(path) + " refresh"
 }
@@ -240,7 +246,7 @@ func (o *Options) dueFromSnapshot(cfg *config.Config, s snapshot.Snapshot, found
 		due = append(due, reminder.Item{
 			Name:    staleItemName,
 			Text:    "Background refresh",
-			Command: o.refreshCommand(),
+			Command: "motdy refresh",
 			Detail:  "last ran " + ago(age),
 		})
 	}

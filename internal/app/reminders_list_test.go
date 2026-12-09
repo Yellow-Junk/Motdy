@@ -227,8 +227,9 @@ func TestRefreshHintNamesTheConfigUnlessItIsTheDefault(t *testing.T) {
 	if out := e.list(); !strings.Contains(out, "Run: "+want) {
 		t.Errorf("table hint lacks %q:\n%s", want, out)
 	}
-	if show := newMOTDWith(t, e, `{{ range reminders }}{{ .Command }}{{ end }}`); !strings.Contains(show, want) {
-		t.Errorf("the MOTD's own hint lacks %q: %q", want, show)
+	// The MOTD keeps the short command: themes clip long lines.
+	if show := newMOTDWith(t, e, `{{ range reminders }}{{ .Command }}{{ end }}`); show != "motdy refresh" {
+		t.Errorf("the MOTD's hint: %q", show)
 	}
 
 	// The default config needs no -config.
@@ -254,3 +255,33 @@ func TestRemindersKeepsTabsInCheckOutputInOneCell(t *testing.T) {
 }
 
 func configDefaultPath() string { return config.DefaultPath() }
+
+// The hint must reach the same file the listing read, so the path is not
+// cleaned: "link/../x" means something else once "link" is followed.
+func TestRefreshHintKeepsThePathAsGiven(t *testing.T) {
+	e := listEnv(t)
+	sub := filepath.Join(e.dir, "real", "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sub, filepath.Join(e.dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(e.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.dir, "real", "c.yaml"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.cfg = e.dir + "/link/../c.yaml" // the file in real/, not in e.dir (Join would clean it)
+	if got, want := (&Options{ConfigPath: e.cfg}).refreshCommand(), "motdy -config "+e.dir+"/link/../c.yaml refresh"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+
+	// A relative path is made absolute without being cleaned either.
+	t.Chdir(e.dir)
+	if got, want := (&Options{ConfigPath: "link/../c.yaml"}).refreshCommand(), "motdy -config "+e.dir+"/link/../c.yaml refresh"; got != want {
+		t.Errorf("relative: got %q, want %q", got, want)
+	}
+}

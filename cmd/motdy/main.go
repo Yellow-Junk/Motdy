@@ -17,6 +17,7 @@ import (
 	"motdy/internal/buildinfo"
 	"motdy/internal/config"
 	"motdy/internal/install"
+	"motdy/internal/recipes"
 	"motdy/internal/sysinfo"
 )
 
@@ -40,6 +41,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.Usage = func() {
 		_, _ = fmt.Fprint(stderr, "Usage:\n  motdy [flags]              generate the MOTD\n"+
 			"  motdy [flags] done <name>  record that you did a reminder\n"+
+			"  motdy [flags] recipes      list ready-made reminders (recipes add <name> adds one)\n"+
 			"  motdy [flags] install      install, and set up how motdy runs\n"+
 			"  motdy [flags] uninstall    remove what install set up (-purge: config too)\n"+
 			"\nLive mode (flags go before the command):\n"+
@@ -147,13 +149,44 @@ func runCommand(options app.Options, args []string, stdout io.Writer) error {
 		}
 		return run(options)
 	}
+	if args[0] == "recipes" {
+		return runRecipes(options, args[1:], stdout)
+	}
 	if args[0] != "done" {
-		return fmt.Errorf("unknown command %q (use install, uninstall, done, refresh, show or status)", args[0])
+		return fmt.Errorf("unknown command %q (use install, uninstall, done, recipes, refresh, show or status)", args[0])
 	}
 	if err := app.Done(options, args[1:]...); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintf(stdout, "Marked done: %s\n", strings.Join(args[1:], ", "))
+	return err
+}
+
+// runRecipes lists the recipe catalog, or adds one to the config.
+func runRecipes(options app.Options, args []string, stdout io.Writer) error {
+	switch {
+	case len(args) == 0:
+		var b strings.Builder
+		b.WriteString("Ready-made reminders:\n")
+		for _, r := range recipes.All() {
+			_, _ = fmt.Fprintf(&b, "  %-17s %s\n", r.Name, r.Description)
+		}
+		b.WriteString("\nAdd one to your config with: motdy recipes add <name>\n")
+		_, err := io.WriteString(stdout, b.String())
+		return err
+	case args[0] != "add":
+		return fmt.Errorf("unknown recipes command %q (use: recipes, or recipes add <name>)", args[0])
+	case len(args) != 2:
+		return fmt.Errorf("recipes add takes one recipe name (see: motdy recipes)")
+	}
+	r, ok := recipes.Get(args[1])
+	if !ok {
+		return fmt.Errorf("no recipe called %q (see: motdy recipes)", args[1])
+	}
+	if err := recipes.Add(options.ConfigPath, r); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(stdout, "Added reminder %s to %s\n", r.Name, options.ConfigPath)
 	return err
 }
 

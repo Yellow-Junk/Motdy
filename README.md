@@ -166,6 +166,21 @@ check through `systemd-run --user` for this reason.
 Due reminders are added under "To do" at the end of any template. To place them
 yourself, use `{{ range reminders }}{{ .Text }} {{ .Detail }} {{ .Command }}{{ end }}`.
 
+### Snooze
+
+A reminder you cannot act on today can be put off instead of ignored:
+
+```bash
+motdy snooze flatpak-updates        # hide it for 3 days
+motdy snooze flatpak-updates 1w     # or 2d, 36h, ...
+motdy snooze flatpak-updates 0      # bring it back now
+```
+
+A check reminder also comes back early when it gets worse: its output is a
+larger number than when you snoozed it, or different text. A smaller number is
+progress and stays hidden. `motdy done` ends a snooze. Snoozes apply to the
+MOTD, `motdy show` and `motdy status`.
+
 ### Live mode
 
 ```bash

@@ -40,6 +40,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.Usage = func() {
 		_, _ = fmt.Fprint(stderr, "Usage:\n  motdy [flags]              generate the MOTD\n"+
 			"  motdy [flags] done <name>  record that you did a reminder\n"+
+			"  motdy [flags] snooze <name> [duration]  hide a reminder (default 3d, 0 cancels)\n"+
 			"  motdy [flags] install      install, and set up how motdy runs\n"+
 			"  motdy [flags] uninstall    remove what install set up (-purge: config too)\n"+
 			"\nLive mode (flags go before the command):\n"+
@@ -147,8 +148,14 @@ func runCommand(options app.Options, args []string, stdout io.Writer) error {
 		}
 		return run(options)
 	}
+	if args[0] == "snooze" {
+		if len(args) < 2 {
+			return fmt.Errorf("name the reminder to snooze: motdy snooze <name> [duration]")
+		}
+		return app.Snooze(options, args[1], args[2:]...)
+	}
 	if args[0] != "done" {
-		return fmt.Errorf("unknown command %q (use install, uninstall, done, refresh, show or status)", args[0])
+		return fmt.Errorf("unknown command %q (use install, uninstall, done, snooze, refresh, show or status)", args[0])
 	}
 	if err := app.Done(options, args[1:]...); err != nil {
 		return err

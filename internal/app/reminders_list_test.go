@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"motdy/internal/config"
 )
 
 const listConfig = `reminders:
@@ -169,7 +171,7 @@ func TestRemindersSaysWhenSavedResultsAreOld(t *testing.T) {
 		t.Error("fresh results need no warning")
 	}
 	e.now = e.now.Add(3 * 24 * time.Hour)
-	if out := e.list(); !strings.Contains(out, "motdy refresh") {
+	if out := e.list(); !strings.Contains(out, "Run: motdy -config "+e.cfg+" refresh") {
 		t.Errorf("no warning:\n%s", out)
 	}
 }
@@ -201,3 +203,54 @@ func TestRemindersReportsAnUnwritableOutput(t *testing.T) {
 		t.Error("expected the write error")
 	}
 }
+
+// The suggested command must refresh the results being listed.
+func TestRefreshHintNamesTheConfigUnlessItIsTheDefault(t *testing.T) {
+	e := listEnv(t)
+	dir := filepath.Join(e.dir, "my configs")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spaced := filepath.Join(dir, "it's.yaml")
+	data, err := os.ReadFile(e.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(spaced, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.cfg = spaced
+	e.refresh()
+	e.now = e.now.Add(3 * 24 * time.Hour)
+
+	want := "motdy -config '" + dir + "/it'\\''s.yaml' refresh"
+	if out := e.list(); !strings.Contains(out, "Run: "+want) {
+		t.Errorf("table hint lacks %q:\n%s", want, out)
+	}
+	if show := newMOTDWith(t, e, `{{ range reminders }}{{ .Command }}{{ end }}`); !strings.Contains(show, want) {
+		t.Errorf("the MOTD's own hint lacks %q: %q", want, show)
+	}
+
+	// The default config needs no -config.
+	if got := (&Options{ConfigPath: configDefaultPath()}).refreshCommand(); got != "motdy refresh" {
+		t.Errorf("default: %q", got)
+	}
+}
+
+func newMOTDWith(t *testing.T, e *liveEnv, tmpl string) string {
+	t.Helper()
+	e.write("t.tmpl", tmpl)
+	return e.show()
+}
+
+func TestRemindersKeepsTabsInCheckOutputInOneCell(t *testing.T) {
+	e := listEnv(t)
+	e.commands["count-flatpak"] = "15\tfrom\tflathub\vand\fmore"
+	e.refresh()
+	got := rows(t, e.list())["flatpak"]
+	if len(got) != 2 || got[0] != "due" || got[1] != "15 from flathub and more" {
+		t.Errorf("flatpak: %q", got)
+	}
+}
+
+func configDefaultPath() string { return config.DefaultPath() }

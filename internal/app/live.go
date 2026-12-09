@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"text/template"
 	"time"
@@ -25,6 +26,29 @@ import (
 
 // staleAfter is how old a snapshot may be before it is reported: well beyond a
 // night of suspend, short enough to notice a dead timer.
+// refreshCommand is the command that refreshes the results of this config:
+// results are kept per config, so a non-default one must be named.
+func (o *Options) refreshCommand() string {
+	if o.ConfigPath == config.DefaultPath() {
+		return "motdy refresh"
+	}
+	path, err := filepath.Abs(o.ConfigPath)
+	if err != nil {
+		path = o.ConfigPath
+	}
+	return "motdy -config " + shellWord(path) + " refresh"
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_@%+=:,./-]+$`)
+
+// shellWord quotes s for a POSIX shell, only when it needs it.
+func shellWord(s string) string {
+	if plainWord.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // staleItemName is the reminder-like item that says refreshes stopped.
 const staleItemName = "motdy-refresh"
 
@@ -216,7 +240,7 @@ func (o *Options) dueFromSnapshot(cfg *config.Config, s snapshot.Snapshot, found
 		due = append(due, reminder.Item{
 			Name:    staleItemName,
 			Text:    "Background refresh",
-			Command: "motdy refresh",
+			Command: o.refreshCommand(),
 			Detail:  "last ran " + ago(age),
 		})
 	}

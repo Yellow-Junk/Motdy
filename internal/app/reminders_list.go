@@ -41,7 +41,7 @@ func Reminders(o Options) error {
 	_, _ = fmt.Fprintln(tw, "NAME\tSTATE\tDETAIL\tNEXT\t")
 	for _, name := range names {
 		r := o.reminderRow(cfg, s, name)
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t\n", r.name, r.state, r.detail, r.next)
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t\n", r.name, r.state, cell(r.detail), r.next)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -53,11 +53,22 @@ func Reminders(o Options) error {
 
 	for _, it := range o.dueFromSnapshot(cfg, s, found) {
 		if it.Name == staleItemName {
-			out.WriteString("\nSaved results are old (" + it.Detail + "). Run: motdy refresh\n")
+			out.WriteString("\nSaved results are old (" + it.Detail + "). Run: " + o.refreshCommand() + "\n")
 		}
 	}
 	_, err = fmt.Fprint(o.Stdout, out.String())
 	return err
+}
+
+// cell makes check output safe for the table: a tab or similar control
+// character would start a new column.
+func cell(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '\t' || r == '\v' || r == '\f' || r == '\r' || r == '\n' {
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 func (o *Options) reminderRow(cfg *config.Config, s snapshot.Snapshot, name string) row {
